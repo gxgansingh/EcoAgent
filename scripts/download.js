@@ -1,14 +1,8 @@
 import { spawnSync } from 'node:child_process'
-import { createReadStream, existsSync, mkdirSync, renameSync, statSync, unlinkSync } from 'node:fs'
-import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, renameSync, statSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import { models, modelPath, root } from '../src/models.js'
+import { models, modelPath, root, digest } from '../src/models.js'
 
-async function digest(file) {
-  const hash = createHash('sha256')
-  for await (const chunk of createReadStream(file)) hash.update(chunk)
-  return hash.digest('hex')
-}
 mkdirSync(join(root, 'models'), { recursive: true })
 for (const model of Object.values(models)) {
   const path = modelPath(model)
