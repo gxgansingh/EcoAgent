@@ -7,7 +7,7 @@ from unittest.mock import patch
 import httpx
 
 from ecoagent.analysis import gate, oracle, paired, summarize, train
-from ecoagent.api import create_app
+from ecoagent.api import PDFS, create_app, dashboard_reports
 from ecoagent.audit import Registry, audit
 from ecoagent.benchmark import benchmark, configure, evaluate, folder, repeat
 from ecoagent.data import ready, records, score, shuffle, suite
@@ -167,6 +167,10 @@ class Study(TestCase):
             with patch("builtins.print"):
                 self.assertEqual(len(repeat(rt, path.name)["rows"]), 189)
                 audit(path.name)
+            displayed = dashboard_reports()[0]
+            self.assertEqual(displayed["repeatStats"]["calls"], 189)
+            self.assertEqual(displayed["repeatStats"]["questions"], 9)
+            self.assertEqual(displayed["summary"], report["summary"])
             with self.assertRaises(Invalid):
                 benchmark(rt, {}, resume=path.name)
             with (path / "matrix.jsonl").open("a") as f:
@@ -182,6 +186,26 @@ class Study(TestCase):
 
 
 class API(IsolatedAsyncioTestCase):
+    async def test_publication_is_scoped_to_the_run(self):
+        run_id = "20260601T123456000Z"
+        other = "20260601T123457000Z"
+        with TemporaryDirectory() as temp, patch("ecoagent.api.PDF_ROOT", Path(temp)):
+            path = Path(temp) / run_id
+            path.mkdir()
+            (path / PDFS[0]).write_bytes(b"%PDF-test")
+            (path / "other.pdf").write_bytes(b"private")
+            stub = [{"id": x, "repeatSample": False} for x in [run_id, other]]
+            with patch("ecoagent.api.reports", return_value=stub):
+                self.assertEqual([r["pdfs"] for r in dashboard_reports()], [[PDFS[0]], []])
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=create_app()), base_url="http://127.0.0.1:4321"
+            ) as c:
+                response = await c.get(f"/export/{run_id}/{PDFS[0]}")
+                self.assertEqual(response.headers["content-type"], "application/pdf")
+                self.assertEqual(response.content, b"%PDF-test")
+                for key, name in [(run_id, "other.pdf"), (other, PDFS[0]), ("invalid", PDFS[0])]:
+                    self.assertEqual((await c.get(f"/export/{key}/{name}")).status_code, 404)
+
     async def test_loopback_and_lifecycle(self):
         import asyncio
         import json
