@@ -1,0 +1,40 @@
+{"id":"test-01","category":"qa","query":"What is the capital city of France?","answers":["Paris"]}
+{"id":"test-02","category":"qa","query":"Which planet is the largest in our solar system?","answers":["Jupiter"]}
+{"id":"test-03","category":"qa","query":"What is the chemical formula of water?","answers":["H2O"]}
+{"id":"test-04","category":"qa","query":"Who wrote the play Hamlet?","answers":["William Shakespeare","Shakespeare"]}
+{"id":"test-05","category":"qa","query":"What is the smallest prime number?","answers":["2","two"]}
+{"id":"test-06","category":"qa","query":"Which ocean lies between Africa and Australia?","answers":["Indian Ocean","the Indian Ocean"]}
+{"id":"test-07","category":"qa","query":"What is the national currency of Japan?","answers":["yen","Japanese yen","JPY"]}
+{"id":"test-08","category":"qa","query":"Which process converts liquid water into water vapor at the surface?","answers":["evaporation"]}
+{"id":"test-09","category":"qa","query":"What is the name of the Atlas observatory telescope?","answers":["Lyra"]}
+{"id":"test-10","category":"qa","query":"On which day does the Atlas library robotics club meet?","answers":["Tuesday","Tuesdays"]}
+{"id":"test-11","category":"qa","query":"How many kilograms of plastic did the Atlas river cleanup collect?","answers":["86","86 kilograms","86 kg"]}
+{"id":"test-12","category":"qa","query":"How many humidity sensors does the Indigo greenhouse have?","answers":["24","24 sensors"]}
+{"id":"test-13","category":"qa","query":"Who received the Osprey design award?","answers":["Leena"]}
+{"id":"test-14","category":"qa","query":"When does the Atlas print lab close on weekdays?","answers":["19:30","7:30 PM","7:30pm","19:30 on weekdays"]}
+{"id":"test-15","category":"qa","query":"How many passengers can the Atlas campus ferry carry?","answers":["42","42 passengers"]}
+{"id":"test-16","category":"qa","query":"Where was the Fern solar study conducted?","answers":["Mysuru","Mysore"]}
+{"id":"test-17","category":"reasoning","query":"Calculate 28 × 16.","answers":["448"]}
+{"id":"test-18","category":"reasoning","query":"How many seconds are there in 3 minutes and 25 seconds?","answers":["205"]}
+{"id":"test-19","category":"reasoning","query":"A box contains 4 red, 3 white and 8 blue balls. How many balls must be removed to leave 6 balls?","answers":["9"]}
+{"id":"test-20","category":"reasoning","query":"A jacket costing 800 rupees is discounted by 15%. Calculate its new price in rupees.","answers":["680"]}
+{"id":"test-21","category":"reasoning","query":"A bakery makes 7 trays of 18 buns each and sells 84 buns. How many buns remain?","answers":["42"]}
+{"id":"test-22","category":"reasoning","query":"A car travels 150 km in 2.5 hours. Calculate its average speed in km/h.","answers":["60"]}
+{"id":"test-23","category":"reasoning","query":"How many distinct two-letter strings can be made from A, B, C, D without repeating any letter?","answers":["12"]}
+{"id":"test-24","category":"reasoning","query":"A rectangle has a perimeter of 30 cm and a length of 10 cm. Calculate its area in square centimetres.","answers":["50"]}
+{"id":"test-25","category":"choice","query":"Which device measures temperature? A) Thermometer B) Barometer C) Voltmeter D) Compass","answers":["A"]}
+{"id":"test-26","category":"choice","query":"Which of these is a programming language? A) HTTP B) PNG C) Python D) HDMI","answers":["C"]}
+{"id":"test-27","category":"choice","query":"Which planet has prominent rings? A) Venus B) Mars C) Earth D) Saturn","answers":["D"]}
+{"id":"test-28","category":"choice","query":"What is the output of 15 modulo 4? A) 1 B) 3 C) 4 D) 0","answers":["B"]}
+{"id":"test-29","category":"choice","query":"Which gas makes up most of the atmosphere of Earth? A) Oxygen B) Nitrogen C) Helium D) Hydrogen","answers":["B"]}
+{"id":"test-30","category":"choice","query":"Which is a mammal? A) Dolphin B) Shark C) Trout D) Octopus","answers":["A"]}
+{"id":"test-31","category":"choice","query":"Which sorting algorithm has worst-case time complexity O(n log n)? A) Bubble sort B) Insertion sort C) Selection sort D) Merge sort","answers":["D"]}
+{"id":"test-32","category":"choice","query":"Which metric is a unit of electrical energy? A) Ampere B) Ohm C) Kilowatt-hour D) Hertz","answers":["C"]}
+{"id":"test-33","category":"qa","query":"What was the final price of the copper vase in rupees?","context":"The antique market opened at sunrise. The copper vase had a sticker price of 900 rupees. A brass bowl cost 300 rupees. The final price of the copper vase was 650 rupees. The buyer paid in cash. The market closed at noon. A friend bought a ceramic vase for 450 rupees.","answers":["650","650 rupees"]}
+{"id":"test-34","category":"qa","query":"Which city hosted the closing ceremony?","context":"The opening ceremony took place in Delhi. The festival then moved to Agra. The team travelled for several days. Jaipur hosted the closing ceremony. The original plan had named Udaipur. The event ended with a dance. A new tour will begin in Chennai.","answers":["Jaipur"]}
+{"id":"test-35","category":"qa","query":"Which material was used for the prototype frame?","context":"The engineering team compared materials for a bicycle. The first drawing showed a steel frame. The fork was made of aluminium. Bamboo was used for the prototype frame. Two riders tested it. The team replaced the tyres. The production model will use carbon fibre.","answers":["bamboo"]}
+{"id":"test-36","category":"qa","query":"How many visitors attended the evening tour?","context":"Visitors began entering the museum at ten. The morning tour attracted 85 visitors. A new ticket desk opened at noon. Some guests left before sunset. The evening tour was attended by 63 visitors. A total of 150 brochures were printed. The museum opened again the following day.","answers":["63","63 visitors"]}
+{"id":"test-37","category":"qa","query":"Which day was selected for the final rehearsal?","context":"The musicians were available on Monday. The director reserved a hall for Wednesday. A lighting test was held on Thursday. Friday was selected for the final rehearsal. The premiere was on Saturday. A review appeared in the paper on Sunday. The cast took a week off.","answers":["Friday"]}
+{"id":"test-38","category":"qa","query":"What was the name of the expedition leader?","context":"Dev coordinated the train tickets. Nila was the expedition leader. The team set out at dawn with two guides. Arjun led the photography group. The expedition reached the ridge at midday. A local guide named Ravi provided maps. The photographs were published in June.","answers":["Nila"]}
+{"id":"test-39","category":"qa","query":"What color was the label on the sealed jar?","context":"Three jars were brought into the room. The empty jar had a yellow label. A green lid covered the middle jar. The label on the sealed jar was violet. The assistant put all the jars on a white shelf. A blue pen was used for the notes. The records were checked twice.","answers":["violet","purple"]}
+{"id":"test-40","category":"qa","query":"How many minutes did the second flight last?","context":"The team scheduled three flights over the lake. The first flight lasted 22 minutes. The batteries were charged after lunch. The second flight lasted 38 minutes. The third flight was cancelled. A replacement battery arrived after 45 minutes. The data was backed up that night.","answers":["38","38 minutes"]}
