@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { folder, reports } from '../src/benchmark.js'
-import { policies } from '../src/policy.js'
+import { legacyPolicies as policies } from '../src/policy.js'
 
 // Exploratory diagnostic only. Keep the benchmark's primary labels immutable.
 for (const report of reports()) {
