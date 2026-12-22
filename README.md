@@ -1,8 +1,10 @@
 # EcoAgent
 
-EcoAgent is a local research prototype for budgeted LLM inference. It uses a Qwen3 0.6B model for direct answers, retrieval and extractive prompt compression, and a Qwen3 4B Instruct model for harder tasks. For each query it chooses a route, measures the CPU package and discrete GPU, and records the decision. The dashboard compares policies by exact match and mean joules per question.
+EcoAgent is an independent project for running language models locally within token, energy, carbon and latency budgets. It uses Qwen3 0.6B for direct answers, retrieval and extractive prompt compression, and Qwen3 4B Instruct for harder tasks. The dashboard shows why each route was selected and compares exact-match accuracy with measured CPU and GPU energy.
 
-## Run on this laptop
+[Technical guide (PDF)](output/pdf/EcoAgent-Technical-Guide.pdf) · [Measurement protocol](docs/PROTOCOL.md) · [Benchmark results](docs/RESULTS.md)
+
+## Start EcoAgent
 
 Double-click **Start EcoAgent.cmd**. The launcher opens the local dashboard when the server is listening. Wait for **Local models** in the header. The first load can take a minute while Vulkan prepares its kernels. Keep the terminal open, then press Ctrl+C there to stop. An already running instance is reused.
 
@@ -10,7 +12,7 @@ Alternatively, run `npm.cmd start` in this folder and open [the inference lab](h
 
 ![Inference lab](docs/lab.png)
 
-## Install on another machine
+## Installation requirements
 
 Use 64-bit Node.js 24 or newer, npm, curl, about 5 GB of free space and an updated GPU driver. The original machine has an Intel Core i5-13450HX, 24 GB RAM and an RTX 4050 Laptop GPU with 6 GB of VRAM. The tested runtime is Node.js 26.13.1 on Windows. On Windows the launcher also handles the initial install. The manual commands are
 
@@ -25,16 +27,16 @@ The model command retrieves 2.89 GB of pinned GGUF weights from Hugging Face and
 
 Windows defaults to Vulkan. A separate process probes the device list before the engine starts and selects the NVIDIA device where possible. To override this, set `$env:ECO_BACKEND` to `'cpu'`, `'vulkan'` or `'cuda'` before starting. A machine with unsupported sensors can still run inference. Missing CPU or GPU measurements leave total energy and CO₂e blank and exclude the affected policy from the frontier. Check **Local models** and `npm.cmd run doctor` before collecting data.
 
-## Three-minute demonstration
+## Check the routing decisions
 
 1. Select **Quick fact** and run it. Expand **Routing decision** to show the token counts, predicted costs and selected model. Use the thumbs to update the quality estimate for that task and route.
 2. Select **Reasoning**. The 4B model should handle this example with the default budgets and fresh lab history. Reduce the energy budget to 50 J and rerun. Inspect the fallback decision. The small model can make arithmetic mistakes.
-3. Reset the budgets. Choose **Local RAG**, run it and open the source underneath the response. The Kestrel fieldwork record lists 32 panels. These campus records are fictional fixtures.
+3. Reset the budgets. Choose **Local RAG**, run it and open the source underneath the response. The fictional Kestrel fieldwork record lists 32 panels.
 4. Choose **Compression**, inspect the attached passage with **Add context**, then run it to see how many input tokens were removed. A shorter passage can omit evidence.
 5. Type 1 into the token limit, then run the prompt. The planner rejects it before decoding. Reset to restore the defaults.
 6. Open **Benchmarks**, select the calibrated experiment and compare points on the frontier. Expand the task breakdown and uncertainty sections. Download the CSV or JSONL to inspect individual answers. **History** contains the latest 200 lab queries.
 
-## Reproduce the research
+## Reproduce the benchmarks
 
 - Read [the experiment report](docs/RESULTS.md) and [the protocol](docs/PROTOCOL.md).
 - With the server running, `npm.cmd run compare` executes a three-pass uncalibrated run followed by the calibrated run. Both use seed 42. Avoid other GPU work during collection.
