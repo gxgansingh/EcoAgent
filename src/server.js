@@ -5,14 +5,23 @@ import { join } from 'node:path'
 import { root, models } from './models.js'
 import { loadEngine } from './inference.js'
 import { loadCorpus } from './retrieval.js'
-import { createMeter } from './energy.js'
-import { infer } from './agent.js'
+import { createMeter, measureIdle } from './energy.js'
+import { labCache } from './lab.js'
+import { config as settings, privateRow, sessionGuard, redact } from './guards.js'
+import { registry } from './registry.js'
+import { setup, output } from './matrix.js'
+import { readyForPublic } from './suite.js'
+import { benchmark, reports } from './study.js'
 import { validate, defaults, InputError } from './policy.js'
 import { historyStore } from './store.js'
-import { benchmark, configure, dataset, folder, reports, toCSV } from './benchmark.js'
+import { dataset, folder, toCSV } from './benchmark.js'
 
 const port = Number(process.env.PORT || 4321)
-const store = historyStore()
+const store = historyStore(process.env.ECO_LAB_DB || undefined)
+setInterval(() => store.clean(), 3600000).unref()
+const session = sessionGuard()
+const versions = registry(process.env.ECO_ROUTER_FILE || undefined)
+const cache = labCache()
 const runtime = { meter: createMeter(), corpus: loadCorpus() }
 const state = {
   ready: false,
@@ -21,6 +30,8 @@ const state = {
   models,
   sources: runtime.meter.sources,
   defaults,
+  profiles: settings.profiles,
+  limits: settings.limits,
   documents: runtime.corpus.length,
   questions: dataset('test').length,
   training: dataset('calibration').length
@@ -83,16 +94,36 @@ async function handle(req, res) {
       const file = join(root, 'node_modules', 'lucide-static', path)
       if (existsSync(file)) return send(readFileSync(file), 200, 'image/svg+xml')
     }
-    if (path === '/api/state') return send({ ...state, active })
+    if (path === '/api/state')
+      return send({
+        ...state,
+        active,
+        publicReady: readyForPublic(),
+        router: versions.state(),
+        remaining: session.remaining()
+      })
     if (path === '/api/history') return send(store.rows(200))
-    if (path === '/api/history.csv') return send(toCSV(store.rows()), 200, 'text/csv')
-    if (path === '/api/reports') return send(reports())
-    if (path === '/api/corpus') return send(runtime.corpus)
+    if (path === '/api/history.csv') return send(toCSV(store.rows(), false), 200, 'text/csv')
+    if (path === '/api/reports')
+      return send(
+        reports().map((r) => ({
+          ...r,
+          repeatSample: r.protocol === 4 && existsSync(join(output, r.id, 'repeat-sample.json'))
+        }))
+      )
+    if (path === '/api/corpus')
+      return send(
+        runtime.corpus.map((d) => ({ id: redact(d.id), title: redact(d.title), text: redact(d.text) }))
+      )
     const match = path.match(
-      /^\/export\/(\d{8}T\d{9}Z)\/(GreenAgentBench\.(?:jsonl|csv)|report\.json|calibration\.jsonl)$/
+      /^\/export\/(\d{8}T\d{9}Z)\/(GreenAgentBench\.(?:jsonl|csv)|report\.json|(?:calibration|adaptive|matrix)\.jsonl|(?:plan|repeat-sample)\.json)$/
     )
     if (match) {
-      const file = join(folder, match[1], match[2])
+      const file = join(
+        existsSync(join(output, match[1], 'report.json')) ? output : folder,
+        match[1],
+        match[2]
+      )
       if (existsSync(file)) {
         res.setHeader('Content-Disposition', 'attachment; filename="' + match[2] + '"')
         return send(readFileSync(file), 200, 'application/octet-stream')
@@ -101,9 +132,11 @@ async function handle(req, res) {
   }
   if (req.method === 'POST') {
     const body = await bodyOf(req)
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new InputError('Expected an object.')
     if (path === '/api/rate') {
       if (typeof body?.id !== 'string' || ![true, false, null].includes(body.rating))
         throw new InputError('Invalid rating.')
+      cache.clear()
       return send({ ok: store.rate(body.id, body.rating) === 1 })
     }
     if (path === '/api/stop') {
@@ -112,9 +145,20 @@ async function handle(req, res) {
     }
     if (!state.ready || active)
       return send({ error: state.error || 'Inference engine busy. Please wait.' }, 409)
+    if (path === '/api/router') {
+      const data = versions.switch(body.id)
+      cache.clear()
+      return send(data)
+    }
     if (path === '/api/run' || path === '/api/benchmark') {
       const lab = path === '/api/run'
-      const config = lab ? validate(body) : configure(body)
+      session.admit()
+      const config = lab ? validate(body) : setup(body)
+      if (lab) {
+        config.budget = session.constrain(config.budget)
+        if (versions.model.quality != null && !Object.hasOwn(body.budget ?? {}, 'quality') && !body.preset)
+          config.budget.quality = versions.model.quality
+      }
       const abort = new AbortController()
       controller = abort
       active = { job: lab ? 'query' : 'benchmark' }
@@ -128,14 +172,18 @@ async function handle(req, res) {
         })
       try {
         if (lab) {
-          const row = await infer(runtime, config, {
-            profile: store.profile(),
+          const row = await cache.run(runtime, config, {
+            cache: body.cache === true,
+            verify: body.verify !== false,
+            profile: store.profile(versions.model.profile),
+            version: versions.model.version,
+            sessionRemaining: session.remaining(),
             signal: abort.signal,
-            onPlan: (plan) => emit('plan', plan),
-            onText: (text) => emit('text', text)
+            onPlan: (plan) => emit('plan', privateRow(plan))
           })
+          session.charge(row)
           store.add(row)
-          emit('result', row)
+          emit('result', { ...privateRow(row), remaining: session.remaining() })
         } else {
           const result = await benchmark(
             runtime,
@@ -166,13 +214,17 @@ const server = http.createServer((req, res) =>
   handle(req, res).catch((err) => {
     const bad = err instanceof InputError
     if (!bad) console.error(err)
-    if (!res.headersSent) res.writeHead(bad ? 400 : 500, { 'Content-Type': 'application/json' })
+    if (!res.headersSent) res.writeHead(bad ? err.status || 400 : 500, { 'Content-Type': 'application/json' })
     res.end(JSON.stringify({ error: bad ? err.message : 'Request failed.' }))
   })
 )
 server.listen(port, '127.0.0.1', async () => {
   console.log('EcoAgent at http://127.0.0.1:' + port)
   try {
+    state.loading = 'Measuring idle power'
+    runtime.idle = await measureIdle(runtime.meter)
+    const { cpuW, gpuW } = runtime.idle
+    state.idle = { cpuW, gpuW }
     runtime.engine = await loadEngine((message) => {
       state.loading = message
       console.log(message)
