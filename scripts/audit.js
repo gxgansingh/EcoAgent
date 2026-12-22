@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { reports, folder, dataset, summarize, pairedIntervals, score } from '../src/benchmark.js'
-import { policies, learn } from '../src/policy.js'
+import { legacyPolicies as policies, learn } from '../src/policy.js'
 import { carbonMg } from '../src/energy.js'
 import { loadCorpus } from '../src/retrieval.js'
 
