@@ -1,6 +1,7 @@
+import { setup as configure } from '../src/matrix.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { configure, dataset, score, summarize, pairedIntervals, toCSV } from '../src/benchmark.js'
+import { dataset, score, summarize, pairedIntervals, toCSV } from '../src/benchmark.js'
 
 test('disjoint calibration and evaluation questions', () => {
   const rows = [...dataset('test'), ...dataset('calibration')]
@@ -58,10 +59,11 @@ test('paired bootstrap treats repetitions as a single question and uses seed', (
 test('reject invalid experiment sizes, agree on defaults', () => {
   assert.throws(() => configure({ repeats: 0 }))
   assert.throws(() => configure({ seed: 2.5 }))
-  assert.equal(configure().budget.maxOutput, 128)
-  assert.equal(configure().repeats, 3)
+  assert.equal(configure().budget.maxOutput, 32)
+  assert.equal(configure().repeats, 1)
 })
 test('CSV quotes multiline text and prevents spreadsheet formulas', () => {
+  assert(!toCSV([{ query: 'private', answer: 'private' }], false).includes('private'))
   const csv = toCSV([{ query: '=2+4', answer: 'one\n"two"' }])
   assert.ok(csv.includes('"\'=2+4"'))
   assert.ok(csv.includes('"one\n""two"""'))

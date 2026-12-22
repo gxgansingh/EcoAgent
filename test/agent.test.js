@@ -50,15 +50,15 @@ test('Qwen prompt escapes user role control tokens', () => {
   assert.ok(payload.endsWith('</think>\n\n'))
   assert.ok(!chat('large', 'hello', 'test').includes('<think>'))
 })
-test('the four adaptive routes are reachable without a network or labels', () => {
+test('routing respects quality and skips compression on short passages', () => {
   assert.equal(makePlan('Who wrote Hamlet?').selected.route, 'small')
-  assert.equal(makePlan('Calculate 345 × 12').selected.route, 'large')
+  assert.equal(makePlan('Calculate 345 × 12', { preset: 'Quality' }).selected.route, 'large')
   assert.equal(makePlan(seed).selected.route, 'rag')
   assert.equal(
     makePlan('What is the magic word?', {
       context: 'Boats sail fast. The magic word is green. Trees are growing. A piano plays.'
     }).selected.route,
-    'compress'
+    'small'
   )
 })
 test('all budget dimensions can veto a route, even a fixed baseline', () => {

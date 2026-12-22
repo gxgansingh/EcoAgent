@@ -29,8 +29,10 @@ const policies = {
   eco: ['EcoAgent', 'Adaptive', 'leaf', '#087857', '#a7f7ac'],
   small: ['Small LLM', 'Qwen3 · 0.6B', 'box', '#188061', '#8aefbe'],
   large: ['Large LLM', 'Qwen3 · 4B', 'boxes', '#805bd2', '#c4a4ff'],
-  rag: ['Retrieval', 'Local RAG', 'database', '#317ebd', '#85cbff'],
-  compress: ['Compression', 'Extractive', 'shrink', '#bb791d', '#f9c579']
+  rag: ['Retrieval', '0.6B + RAG', 'database', '#317ebd', '#85cbff'],
+  compress: ['Compression', '0.6B + RAG', 'shrink', '#bb791d', '#f9c579'],
+  largeRag: ['4B + RAG', '4B + RAG', 'database', '#205481', '#85cbff'],
+  largeCompress: ['4B + compact RAG', '4B + RAG', 'shrink', '#a34749', '#f9c579']
 }
 const name = (k) => policies[k]?.[0] ?? 'No route'
 const types = {
@@ -42,9 +44,9 @@ const types = {
 }
 const fields = [
   ['tokens', 'Token limit', 'tokens', 'layers', 1, 4096, '#178263'],
-  ['joules', 'Energy', 'J', 'zap', 0, 500, '#c38318'],
-  ['carbon', 'Carbon', 'mg CO₂e', 'leaf', 0, 100, '#479d50'],
-  ['latency', 'Latency', 'ms', 'timer', 1, 10000, '#7864c7']
+  ['joules', 'Energy', 'J', 'zap', 0, 600, '#c38318'],
+  ['carbon', 'Carbon', 'mg CO₂', 'leaf', 0, 120, '#479d50'],
+  ['latency', 'Latency', 'ms', 'timer', 1, 15000, '#7864c7']
 ]
 const samples = [
   ['Quick fact', 'lightbulb', 'What is the capital of Japan?'],
@@ -63,6 +65,8 @@ const samples = [
 ]
 let state = {},
   budget = {},
+  verify = true,
+  cache = false,
   context = '',
   busy = '',
   reportList = [],
@@ -116,7 +120,9 @@ $('modal').onclick = (e) => {
   if (e.target === $('modal') && e.clientX < $('modal').getBoundingClientRect().left) $('modal').close()
 }
 function showMap(route, phase = 'Standby') {
-  const routes = Object.keys(policies).slice(1)
+  const routes = ['small', 'large', 'rag', 'compress']
+  const actual = route
+  route = { largeRag: 'rag', largeCompress: 'compress' }[actual] || actual
   $('network').classList.toggle('picked', !!route)
   $('phase').classList.toggle('live', !!route)
   html('phase', '<b></b>' + esc(phase))
@@ -135,7 +141,7 @@ function showMap(route, phase = 'Standby') {
           '</span><div><b>' +
           label +
           '</b><small>' +
-          sub +
+          (k === route ? policies[actual][1] : sub) +
           '</small></div></div>'
         )
       })
@@ -240,23 +246,42 @@ const field = (k, title, v, min, max) =>
   '" max="' +
   max +
   '" required></label>'
+const check = (id, title, value) =>
+  '<label class="field">' +
+  title +
+  '<input type="checkbox" id="' +
+  id +
+  '" ' +
+  (value ? 'checked' : '') +
+  '></label>'
 function validateModal() {
   return [...$('modalBody').querySelectorAll('input')].every((el) => el.reportValidity())
 }
 $('advanced').onclick = () =>
   modal(
     'Advanced settings',
-    '<p>The quality target guides automatic routing. A lower target lets the agent favor cheaper routes. Grid intensity is an assumption you can change.</p>' +
+    '<p>The router favors cheaper routes as you lower the quality target. Grid intensity sets the estimated CO₂ per kWh.</p>' +
       field('quality', 'Quality target (%)', budget.quality, 0, 100) +
-      field('maxOutput', 'Maximum output tokens', budget.maxOutput, 1, 2048) +
-      field('intensity', 'Grid intensity (g CO₂e/kWh)', budget.intensity, 0, 3000),
+      field('maxOutput', 'Maximum output tokens', budget.maxOutput, 1, 512) +
+      field('intensity', 'Grid intensity (g CO₂/kWh)', budget.intensity, 0, 3000) +
+      check('verify', 'Retry weak answers once if affordable', verify) +
+      check('cache', 'Reuse matching answers for five minutes', cache),
     () => {
       if (!validateModal()) return false
       for (const k of ['quality', 'maxOutput', 'intensity']) budget[k] = +$('f-' + k).value
+      verify = $('verify').checked
+      cache = $('cache').checked
       toast('Advanced settings updated.')
     }
   )
+$('preset').onchange = () => {
+  budget = { ...state.profiles[$('preset').value] }
+  controls()
+}
 $('reset').onclick = () => {
+  $('preset').value = 'Balanced'
+  verify = true
+  cache = false
   budget = { ...state.defaults }
   controls()
   toast('All budgets and advanced settings reset.')
@@ -310,6 +335,9 @@ $('runtime').onclick = () =>
       esc(state.error || state.loading || 'Models loaded and ready for local inference.') +
       '</p>' +
       [
+        ['Router version', state.router?.version],
+        ['Session remaining', format(state.remaining, 0) + ' J'],
+        ['Idle CPU / GPU', format(state.idle?.cpuW, 2) + ' W / ' + format(state.idle?.gpuW, 2) + ' W'],
         ['Backend', state.engine?.backend],
         ['GPU', state.engine?.devices.join(', ')],
         ['CPU', state.cpu],
@@ -346,7 +374,7 @@ $('examples').onclick = (e) => {
   const btn = e.target.closest('button')
   if (!btn || busy) return
   const [, , query, body = ''] = samples[btn.dataset.sample]
-  $('policy').value = 'eco'
+  $('policy').value = btn.dataset.sample === '3' ? 'compress' : 'eco'
   $('query').value = query
   setContext(body)
   count()
@@ -399,7 +427,8 @@ function renderResult(r) {
         : r.status === 'cancelled'
           ? 'Stopped'
           : 'Rejected'
-  showMap(r.route, status)
+  if (r.remaining != null) state.remaining = r.remaining
+  showMap(r.route, r.cached ? 'Cached' : status)
   const warning =
     r.status === 'limited'
       ? 'Generation reached a limit. ' +
@@ -408,7 +437,7 @@ function renderResult(r) {
         ? 'No route fits. Increase the budgets or shorten the context.'
         : ''
   const buttons =
-    r.status === 'completed'
+    r.status === 'completed' && !r.cached && (r.attempts?.length ?? 1) === 1
       ? '<button class="icon" aria-label="Correct" title="Mark correct" id="up">' +
         icon('thumbs-up') +
         '</button><button class="icon" aria-label="Incorrect" title="Mark incorrect" id="down">' +
@@ -432,15 +461,18 @@ function renderResult(r) {
       '</b> · ' +
       types[r.kind] +
       ' · ' +
-      status +
+      (r.cached ? 'Cached' : status) +
+      (r.attempts?.length > 1 ? ' · 1 retry' : '') +
       '</div>' +
+      (r.fallback ? '<p class="warn">' + esc(r.why) + '</p>' : '') +
+      (r.warning ? '<p class="warn">' + esc(r.warning) + '</p>' : '') +
       (warning ? '<p class="warn">' + esc(warning) + '</p>' : '') +
       '<div class="answer">' +
       esc(r.answer) +
       '</div>' +
       metrics([
         ['Tokens', r.tokens],
-        ['Energy', format(r.joules, 2) + ' J'],
+        [r.accounting === 'net' ? 'Net energy' : 'Energy', format(r.joules, 2) + ' J'],
         ['Carbon', format(r.carbon, 3) + ' mg'],
         ['Latency', format(r.ms) + ' ms']
       ]) +
@@ -454,12 +486,29 @@ function renderResult(r) {
           r.gpuSamples +
           ' GPU samples · ' +
           r.budget.intensity +
-          ' g CO₂e/kWh'
+          (r.carbonUnit ? ' g CO₂/kWh' : ' g CO₂e/kWh')
         : 'Incomplete telemetry. Combined energy and carbon are unavailable.') +
+      (r.accounting === 'net' ? ' · Gross ' + format(r.grossJ, 2) + ' J' : '') +
+      (r.belowIdle ? ' · A channel fell below idle.' : '') +
       (r.shortWindow ? ' · Short window, higher uncertainty.' : '') +
       '</p>' +
+      (r.attempts?.length > 1
+        ? '<p class="note">Attempts · ' +
+          r.attempts.map((a) => name(a.route) + ' (' + (a.input + a.output) + ' tokens)').join(' → ') +
+          '</p>'
+        : '') +
+      (r.estimatedSavingPct != null
+        ? '<p class="note">Forecast vs. large model · ' +
+          format(Math.abs(r.estimatedSavingPct)) +
+          '% ' +
+          (r.estimatedSavingPct >= 0 ? 'less' : 'more') +
+          ' energy · ' +
+          format(r.routingMs, 2) +
+          ' ms routing time</p>'
+        : '') +
       '<details><summary>Routing decision</summary><p>' +
       esc(r.why) +
+      (r.difficulty ? ' Difficulty · ' + esc(r.difficulty) + '.' : '') +
       ' Input ' +
       (r.input ?? 0) +
       ' tokens, output ' +
@@ -467,21 +516,24 @@ function renderResult(r) {
       ' tokens.' +
       (r.saved > 0 ? ' Compression removed ' + r.saved + ' input tokens.' : '') +
       '</p>' +
-      wrapTable(
-        ['Route', 'Quality¹', 'Input', 'Est. J', 'Est. mg', 'Est. ms', 'Decision'],
-        r.candidates.map((c) =>
-          tr([
-            name(c.route),
-            percent(c.quality),
-            c.input,
-            format(c.estimate.joules, 2),
-            format(c.estimate.carbon, 2),
-            format(c.estimate.ms),
-            c.blocked.join(', ') || (c.route === r.route ? 'Selected' : 'Eligible')
-          ])
-        )
-      ) +
-      '<p class="note">¹ Heuristic estimate updated by local feedback. It is not a guarantee of accuracy.</p></details>' +
+      (r.cached
+        ? ''
+        : wrapTable(
+            ['Route', 'Quality¹', 'Input', 'Est. J', 'Est. mg', 'Est. ms', 'Decision'],
+            r.candidates.map((c) =>
+              tr([
+                name(c.route),
+                percent(c.quality),
+                c.input,
+                format(c.estimate.joules, 2),
+                format(c.estimate.carbon, 2),
+                format(c.estimate.ms),
+                c.blocked.join(', ') || (c.route === r.route ? 'Selected' : 'Eligible')
+              ])
+            )
+          ) +
+          '<p class="note">¹ Quality estimates combine routing priors with available feedback. Actual accuracy varies.</p>') +
+      '</details>' +
       r.hits
         .map(
           (d) =>
@@ -538,7 +590,15 @@ $('run').onclick = async () => {
   try {
     await stream(
       'run',
-      { query: $('query').value, context, budget, policy: $('policy').value },
+      {
+        query: $('query').value,
+        context,
+        budget,
+        preset: $('preset').value,
+        verify,
+        cache,
+        policy: $('policy').value
+      },
       (type, data) => {
         if (type === 'plan') showMap(data.route, 'Running')
         if (type === 'text') $('stream').textContent = data
@@ -615,19 +675,6 @@ function plot(summary) {
       '" fill="' +
       color +
       '" stroke="white" stroke-width="2"/>' +
-      (p.frontier
-        ? '<text x="' +
-          (x(p) > 450 ? x(p) - 12 : x(p) + 12) +
-          '" y="' +
-          (y(p) - 9) +
-          '" text-anchor="' +
-          (x(p) > 450 ? 'end' : 'start') +
-          '" style="fill:' +
-          color +
-          ';font-weight:800">' +
-          name(p.policy) +
-          '</text>'
-        : '') +
       '</g>'
   }
   return (
@@ -635,6 +682,217 @@ function plot(summary) {
     parts +
     '<text x="320" y="330" text-anchor="middle">Mean energy per query (J)</text></svg>'
   )
+}
+function comparisonChart(values, learn = false) {
+  const data = values.filter((v) => v.joules != null)
+  if (!data.length) return '<p>Energy readings are unavailable.</p>'
+  const series = data.map((p) => ({
+    x: learn ? p.questions : p.joules,
+    y: p.accuracy,
+    label: learn ? p.questions + ' questions' : p.quality + '% threshold',
+    j: p.joules
+  }))
+  const min = Math.min(...series.map((p) => p.x)),
+    max = Math.max(...series.map((p) => p.x))
+  const lo = Math.max(0, Math.min(...series.map((p) => p.y)) - 0.02),
+    hi = Math.min(1, Math.max(...series.map((p) => p.y)) + 0.02)
+  const x = (p) => (max === min ? 233 : 56 + (354 * (p.x - min)) / (max - min))
+  const y = (p) => 155 - (127 * (p.y - lo)) / (hi - lo)
+  const axis = learn ? 'Training questions' : 'Mean joules'
+  let content = ''
+  for (let i = 0; i <= 2; i++) {
+    const cy = 155 - i * 63.5
+    content +=
+      '<path d="M56 ' +
+      cy +
+      'H410" stroke="#e1e9e3"/><text x="48" y="' +
+      (cy + 4) +
+      '" text-anchor="end">' +
+      percent(lo + ((hi - lo) * i) / 2) +
+      '</text>'
+    if (max !== min || i === 1)
+      content +=
+        '<text x="' +
+        (56 + 177 * i) +
+        '" y="177" text-anchor="middle">' +
+        format(min + ((max - min) * i) / 2, 2) +
+        '</text>'
+  }
+  content +=
+    '<polyline points="' +
+    series.map((p) => x(p) + ',' + y(p)).join(' ') +
+    '" fill="none" stroke="#087857" stroke-width="2"/>'
+  for (const p of series)
+    content +=
+      '<circle cx="' +
+      x(p) +
+      '" cy="' +
+      y(p) +
+      '" r="5" fill="#087857" stroke="white"><title>' +
+      p.label +
+      ' · ' +
+      percent(p.y) +
+      ' · ' +
+      format(p.j, 2) +
+      ' J</title></circle>'
+  return (
+    '<svg class="plot" viewBox="0 0 445 210" role="img" aria-label="Exact match by ' +
+    axis +
+    '"><text x="56" y="14">Exact match</text>' +
+    content +
+    '<text x="233" y="202" text-anchor="middle">' +
+    axis +
+    '</text></svg>'
+  )
+}
+function diagnostics(r) {
+  const { target: t, router: m, repeatability: cv, replay: sim } = r
+  const titles = {
+    reference: 'Full routing policy',
+    noRetrieval: 'Without retrieval',
+    noCompression: 'Without compression',
+    noVerifier: 'Without verification',
+    noLearning: 'Without learning'
+  }
+  const lookup = (title, values, key) =>
+    wrapTable(
+      [title, 'Exact match', 'Mean J', 'J / correct'],
+      values.map((p) => tr([p[key], percent(p.accuracy), format(p.joules, 2), format(p.joulesPerCorrect, 2)]))
+    )
+  const variants = [
+    ['Seeded random', sim.random],
+    ['Rules', sim.rules],
+    ['Oracle', sim.oracle],
+    ...Object.entries(sim.ablations).map(([k, v]) => [titles[k], v])
+  ]
+  const chart = (title, values, learning) =>
+    '<article><h2>' +
+    title +
+    '</h2>' +
+    comparisonChart(values, learning) +
+    '<details><summary>Show values</summary>' +
+    lookup(learning ? 'Questions' : 'Target %', values, learning ? 'questions' : 'quality') +
+    '</details></article>'
+  const tables = Object.entries(r.byDataset)
+    .map(
+      ([key, data]) =>
+        '<details><summary>' +
+        esc(key.toUpperCase()) +
+        ' · held-out results</summary>' +
+        wrapTable(
+          ['Policy', 'Correct', 'Accuracy', 'Mean J', 'SD (J)'],
+          data.map((s) =>
+            tr([
+              name(s.policy),
+              s.correct + ' / ' + s.n,
+              percent(s.accuracy),
+              format(s.joules, 2),
+              format(s.energySD, 2)
+            ])
+          )
+        ) +
+        '</details>'
+    )
+    .join('')
+  const promote =
+    m.approved && r.id !== state.router?.active
+      ? '<button class="secondary" id="applyVersion">Use this router</button>'
+      : ''
+  const rollback = state.router?.active
+    ? '<button class="secondary" id="rollback">Restore previous router</button>'
+    : ''
+  return (
+    '<article class="spaced"><h2>Measurement quality</h2><p class="' +
+    (cv.pass ? 'note' : 'warn') +
+    '">' +
+    (cv.cv == null
+      ? 'Probe energy unavailable.'
+      : percent(cv.cv) +
+        ' variation across ' +
+        cv.n +
+        ' repeated probes. ' +
+        (cv.pass
+          ? 'Below the 10% limit.'
+          : 'Above the 10% limit. Treat energy comparisons as exploratory.')) +
+    '</p><p>Idle power · CPU ' +
+    format(r.idle.cpuW, 2) +
+    ' W · GPU ' +
+    format(r.idle.gpuW, 2) +
+    ' W. Net energy excludes idle consumption.</p>' +
+    wrapTable(
+      [
+        'Policy',
+        'Gross J',
+        'Net J ± SD',
+        'J / correct',
+        'Median ms',
+        'Routing ms',
+        'Oracle match',
+        'Retries',
+        'Below idle'
+      ],
+      r.summary.map((s) =>
+        tr([
+          badge(s.policy),
+          format(s.grossJ, 2),
+          format(s.joules, 2) + ' ± ' + format(s.energySD, 2),
+          format(s.joulesPerCorrect, 2),
+          format(s.medianMs),
+          format(s.routingMs, 2),
+          s.oracleAgreement == null ? '—' : percent(s.oracleAgreement),
+          s.retries,
+          s.belowIdle
+        ])
+      )
+    ) +
+    '<p class="note">Target · ' +
+    t.savingsPercent +
+    '% less net energy with at most ' +
+    t.accuracyLossPoints +
+    ' percentage points of accuracy loss versus the large model. ' +
+    (t.met == null
+      ? 'Insufficient measurements.'
+      : (t.met ? 'Met' : 'Missed') +
+        ' on this run. Accuracy difference ' +
+        format(-t.observedLoss, 2) +
+        ' pp.') +
+    '</p>' +
+    tables +
+    '</article>' +
+    '<article class="spaced"><h2>Router validation</h2><p>' +
+    esc(m.decision) +
+    ' · ' +
+    esc(m.version) +
+    ' · ' +
+    m.quality +
+    '% quality target</p>' +
+    '<p>Rules ' +
+    percent(m.baseline.accuracy) +
+    ' vs. candidate ' +
+    (m.proposed ? percent(m.proposed.accuracy) : 'unavailable') +
+    ' exact match on validation. The test set stays outside training and selection.</p><div class="actions">' +
+    promote +
+    rollback +
+    '</div></article>' +
+    '<article class="spaced"><h2>Baseline and ablation estimates</h2><p>Replaying the same fixed responses estimates how each change affects the test set. These estimates exclude live routing overhead.</p>' +
+    wrapTable(
+      ['Simulation', 'Exact match', 'Mean J', 'J / correct'],
+      variants.map(([title, s]) =>
+        tr([title, s ? percent(s.accuracy) : '—', format(s?.joules, 2), format(s?.joulesPerCorrect, 2)])
+      )
+    ) +
+    '<p class="note">The oracle picks the lowest-energy correct response when one exists, then the cheapest measured attempt otherwise.</p></article>' +
+    '<div class="comparison spaced">' +
+    chart('Threshold sweep · test replay', sim.sweep, false) +
+    chart('Learning curve · validation', m.learningCurve, true) +
+    '</div>'
+  )
+}
+async function switchRouter(id, shown) {
+  state.router = await get('router', { id })
+  budget.quality = state.router.quality ?? state.profiles[$('preset').value].quality
+  reportView(shown)
+  toast('Active router · ' + state.router.version)
 }
 function reportView(id) {
   const r = reportList.find((r) => r.id === id) || reportList[0]
@@ -647,7 +905,14 @@ function reportView(id) {
   const a = rows.find((s) => s.policy === 'eco'),
     b = rows.find((s) => s.policy === 'large')
   const diff = a.joules != null && b.joules && !a.rejected && !b.rejected ? 1 - a.joules / b.joules : null
-  const links = ['GreenAgentBench.csv', 'GreenAgentBench.jsonl', 'report.json', 'calibration.jsonl']
+  const links = [
+    'GreenAgentBench.csv',
+    'GreenAgentBench.jsonl',
+    'report.json',
+    'calibration.jsonl',
+    ...(r.repeatSample ? ['repeat-sample.json'] : []),
+    ...(r.protocol === 4 ? ['matrix.jsonl', 'adaptive.jsonl', 'plan.json'] : [])
+  ]
     .map((f) => '<a href="/export/' + r.id + '/' + f + '" download>' + icon('download') + f + '</a>')
     .join('')
   const interval = (values) => values.map((v) => format(v, 1)).join(' to ')
@@ -673,7 +938,9 @@ function reportView(id) {
             (s.id === r.id ? 'selected' : '') +
             '>' +
             date(s.started) +
-            (s.calibrated ? ' · Calibrated' : ' · No calibration') +
+            (s.protocol === 4
+              ? ' · ' + (s.options.suite === 'public' ? 'Public' : 'Local') + ' · v4'
+              : ' · Archive v3') +
             '</option>'
         )
         .join('') +
@@ -681,14 +948,19 @@ function reportView(id) {
       r.questions +
       ' questions · ' +
       r.repeats +
-      ' passes · ' +
+      (r.repeats === 1 ? ' pass · ' : ' passes · ') +
       r.sampleCount +
       ' scored runs</p></div>' +
       '<div class="comparison"><article><h2>' +
       icon('chart-scatter') +
       'Accuracy and energy</h2>' +
       plot(rows) +
-      '<p class="note">The dashed line connects Pareto-efficient policies. Higher accuracy and lower energy are better.</p></article>' +
+      '<p class="note">The dashed line connects Pareto-efficient policies. Higher accuracy and lower energy are better.</p><div class="legend-list">' +
+      rows
+        .filter((s) => s.frontier)
+        .map((s) => badge(s.policy))
+        .join('') +
+      '</div></article>' +
       '<article><h2>' +
       icon('leaf') +
       'EcoAgent results</h2>' +
@@ -702,9 +974,18 @@ function reportView(id) {
         : percent(Math.abs(diff)) +
           (diff >= 0 ? ' less' : ' more') +
           ' energy per query than the fixed large model in this experiment.') +
-      '</p><h3>Route distribution</h3>' +
+      '</p>' +
+      (r.protocol === 4 && !r.repeatability.pass
+        ? '<p class="warn">Exploratory result · ' +
+          (r.repeatability.cv == null
+            ? 'probe incomplete'
+            : percent(r.repeatability.cv) + ' probe variation') +
+          '</p>'
+        : '') +
+      '<h3>Route distribution</h3>' +
       Object.keys(policies)
         .slice(1)
+        .filter((k) => rows.some((s) => s.policy === k))
         .map(
           (k) =>
             '<div class="distribution">' +
@@ -732,7 +1013,7 @@ function reportView(id) {
           'Energy',
           'CPU',
           'GPU',
-          'CO₂e',
+          r.protocol === 4 ? 'CO₂' : 'CO₂e',
           'Mean time',
           'P95 time',
           'Tokens',
@@ -784,7 +1065,8 @@ function reportView(id) {
       esc(r.hardware.meters.gpu) +
       ' · ' +
       r.budget.intensity +
-      ' g CO₂e/kWh</p><p>Seed ' +
+      (r.protocol === 4 ? ' g CO₂/kWh' : ' g CO₂e/kWh') +
+      '</p><p>Seed ' +
       r.seed +
       ' · ' +
       r.calibration +
@@ -798,13 +1080,16 @@ function reportView(id) {
       r.budget.joules +
       ' J · ' +
       r.budget.carbon +
-      ' mg CO₂e · ' +
+      (r.protocol === 4 ? ' mg CO₂ · ' : ' mg CO₂e · ') +
       r.budget.latency +
       ' ms</p></details>' +
       '<div class="downloads">' +
       links +
-      '</div></article>'
+      '</div></article>' +
+      (r.protocol === 4 ? diagnostics(r) : '')
   )
+  if ($('applyVersion')) $('applyVersion').onclick = () => switchRouter(r.id, r.id)
+  if ($('rollback')) $('rollback').onclick = () => switchRouter('rollback', r.id)
   $('choose').onchange = () => reportView($('choose').value)
 }
 async function loadReports() {
@@ -850,23 +1135,33 @@ async function runBenchmark(options) {
 $('newBench').onclick = () =>
   modal(
     'Run benchmark',
-    '<p>Each pass evaluates ' +
-      state.questions +
-      ' questions across five policies. Models stay warm. Calibration uses ' +
-      state.training +
-      ' separate questions and freezes the profile before scoring.</p>' +
-      field('repeat', 'Passes', 3, 1, 20) +
+    '<p>Run six fixed strategies, then score adaptive routing on a held-out set. Each experiment includes a ten-run stability check.</p>' +
+      '<label class="field">Question set<select id="suite"><option value="local">Local · 80</option><option value="public" ' +
+      (state.publicReady ? '' : 'disabled') +
+      '>Public · 900</option></select></label>' +
+      (state.publicReady ? '' : '<p class="note">Run npm run datasets to enable public data.</p>') +
+      field('repeat', 'Test passes', 1, 1, 5) +
       field('seed', 'Shuffle seed', 42, 0, 4294967295) +
-      field('factor', 'Grid intensity (g CO₂e/kWh)', budget.intensity, 0, 3000) +
+      field('factor', 'Grid intensity (g CO₂/kWh)', budget.intensity, 0, 3000) +
+      field('out', 'Output cap per question', 24, 1, 512) +
+      check('reasonBench', 'Allow arithmetic working (increase output cap)', false) +
+      check('verifyBench', 'Check weak answers', true) +
       '<label class="field">Calibrate before the test<input type="checkbox" id="cal" checked></label><label class="field">Apply current lab budgets<input type="checkbox" id="custom"></label>' +
-      '<p class="note">Defaults use 1,024 tokens, 128 output tokens, 250 J, 40 mg CO₂e and 5,000 ms. Lab queries pause during evaluation.</p>',
+      '<p class="note">Default limits are 1,024 tokens, 250 J, 40 mg CO₂ and 5,000 ms. The output cap above applies to both settings. The public set requires at least 5,580 calls.</p>',
     () => {
       if (!validateModal()) return false
       runBenchmark({
+        suite: $('suite').value,
+        reasoning: $('reasonBench').checked,
+        verify: $('verifyBench').checked,
         repeats: +$('f-repeat').value,
         seed: +$('f-seed').value,
         calibrate: $('cal').checked,
-        budget: { ...($('custom').checked ? budget : {}), intensity: +$('f-factor').value }
+        budget: {
+          ...($('custom').checked ? budget : {}),
+          intensity: +$('f-factor').value,
+          maxOutput: +$('f-out').value
+        }
       })
     },
     'Start evaluation'
@@ -878,10 +1173,12 @@ async function loadHistory() {
     '<article><h2>Recent queries</h2>' +
       (history.length
         ? wrapTable(
-            ['Prompt', 'Route', 'Status', 'Tokens', 'Energy', 'CO₂e', 'Time', 'Run date'],
+            ['Prompt', 'Route', 'Status', 'Tokens', 'Energy', 'Carbon', 'Time', 'Run date'],
             history.map((r, i) =>
               tr([
-                '<button class="recall" data-index="' + i + '">' + esc(r.query) + '</button>',
+                r.expired
+                  ? 'Text expired'
+                  : '<button class="recall" data-index="' + i + '">' + esc(r.query) + '</button>',
                 name(r.route),
                 r.status,
                 r.tokens,
@@ -903,7 +1200,8 @@ async function loadHistory() {
     count()
     setContext(r.context)
     $('policy').value = r.policy
-    budget = { ...r.budget }
+    $('preset').value = r.preset || 'Balanced'
+    budget = { ...r.budget, maxOutput: Math.min(512, r.budget.maxOutput) }
     controls()
     $('result').hidden = false
     renderResult(r)
@@ -922,7 +1220,7 @@ async function connect() {
   try {
     state = await get('state')
     if (!budget.tokens) {
-      budget = { ...state.defaults }
+      budget = { ...state.defaults, quality: state.router?.quality ?? state.defaults.quality }
       controls()
     }
     if (state.active?.job === 'benchmark' && !busy) {
