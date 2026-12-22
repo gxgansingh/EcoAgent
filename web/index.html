@@ -43,8 +43,10 @@
                   <option value="eco">Auto routing</option>
                   <option value="small">Small LLM</option>
                   <option value="large">Large LLM</option>
-                  <option value="rag">Retrieval</option>
-                  <option value="compress">Compression</option></select
+                  <option value="rag">Small + RAG</option>
+                  <option value="largeRag">Large + RAG</option>
+                  <option value="compress">Small + compact RAG</option>
+                  <option value="largeCompress">Large + compact RAG</option></select
                 ><i data-i="chevron-down"></i>
               </div>
             </div>
@@ -106,6 +108,11 @@
           <div class="between">
             <h2><i data-i="sliders-horizontal"></i>Resource budgets</h2>
             <div class="actions">
+              <select id="preset" aria-label="Budget profile">
+                <option>Eco</option>
+                <option selected>Balanced</option>
+                <option>Quality</option>
+              </select>
               <button id="reset"><i data-i="rotate-ccw"></i>Reset</button
               ><button id="advanced"><i data-i="settings-2"></i>Advanced</button>
             </div>
@@ -121,7 +128,7 @@
         <div class="pagehead">
           <div>
             <h1>Benchmarks</h1>
-            <p>Compare EcoAgent with four fixed policies on the same questions.</p>
+            <p>Compare EcoAgent with six fixed policies on the same questions.</p>
           </div>
           <button id="newBench" class="primary"><i data-i="play"></i>Run benchmark</button>
         </div>
@@ -132,7 +139,7 @@
         <div class="pagehead">
           <div>
             <h1>Run history</h1>
-            <p>Review local queries, measurements and routing decisions.</p>
+            <p>Prompt and answer text expires after 30 days. CSV exports contain metrics only.</p>
           </div>
           <a class="secondary" href="/api/history.csv" download="EcoAgent-history.csv"
             ><i data-i="download"></i>Export CSV</a
