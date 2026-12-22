@@ -1,0 +1,952 @@
+const $ = (id) => document.getElementById(id)
+const esc = (value) =>
+  String(value ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
+  )
+const icon = (name) => '<i data-i="' + name + '" aria-hidden="true"></i>'
+function icons(root = document) {
+  root
+    .querySelectorAll('i[data-i]')
+    .forEach((el) => el.style.setProperty('--icon', 'url("/icons/' + el.dataset.i + '.svg")'))
+}
+function html(id, content) {
+  $(id).innerHTML = content
+  icons($(id))
+}
+const format = (v, dp = 1) => (v == null ? '—' : v.toLocaleString('en-US', { maximumFractionDigits: dp }))
+const date = (v) =>
+  new Date(v).toLocaleString('en-GB', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit'
+  })
+const percent = (v) => format(v * 100) + '%'
+const policies = {
+  eco: ['EcoAgent', 'Adaptive', 'leaf', '#087857', '#a7f7ac'],
+  small: ['Small LLM', 'Qwen3 · 0.6B', 'box', '#188061', '#8aefbe'],
+  large: ['Large LLM', 'Qwen3 · 4B', 'boxes', '#805bd2', '#c4a4ff'],
+  rag: ['Retrieval', 'Local RAG', 'database', '#317ebd', '#85cbff'],
+  compress: ['Compression', 'Extractive', 'shrink', '#bb791d', '#f9c579']
+}
+const name = (k) => policies[k]?.[0] ?? 'No route'
+const types = {
+  qa: 'Factual QA',
+  reasoning: 'Reasoning',
+  choice: 'Multiple choice',
+  knowledge: 'Knowledge base',
+  document: 'Document QA'
+}
+const fields = [
+  ['tokens', 'Token limit', 'tokens', 'layers', 1, 4096, '#178263'],
+  ['joules', 'Energy', 'J', 'zap', 0, 500, '#c38318'],
+  ['carbon', 'Carbon', 'mg CO₂e', 'leaf', 0, 100, '#479d50'],
+  ['latency', 'Latency', 'ms', 'timer', 1, 10000, '#7864c7']
+]
+const samples = [
+  ['Quick fact', 'lightbulb', 'What is the capital of Japan?'],
+  [
+    'Reasoning',
+    'brain',
+    'A lab has 12 solar panels that each produce 350 watts. If 2 panels stop working, what is the total output in kilowatts?'
+  ],
+  ['Local RAG', 'database', 'How many panels does the Kestrel solar array have?'],
+  [
+    'Compression',
+    'shrink',
+    'Which hall hosted the design showcase?',
+    'The annual design week opened on Monday with a welcome speech. Over 200 students attended the launch event. A local band performed in the courtyard at noon. The design showcase was hosted in Newton Hall. Volunteers gave out reusable water bottles. A workshop on sustainable materials followed. Student groups submitted their portfolios online. The closing debate took place in Bose Hall on Friday.'
+  ]
+]
+let state = {},
+  budget = {},
+  context = '',
+  busy = '',
+  reportList = [],
+  history = [],
+  toastTimer
+async function get(path, body) {
+  const res = await fetch(
+    '/api/' + path,
+    body
+      ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+      : {}
+  )
+  if (!res.ok) throw Error((await res.json()).error)
+  return res.json()
+}
+async function stream(path, body, receive) {
+  const res = await fetch('/api/' + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  })
+  if (!res.ok) throw Error((await res.json()).error)
+  let buffer = ''
+  for await (const chunk of res.body.pipeThrough(new TextDecoderStream())) {
+    const parts = (buffer + chunk).split('\n')
+    buffer = parts.pop()
+    for (const line of parts) {
+      const { type, data } = JSON.parse(line)
+      if (type === 'error') throw Error(data)
+      receive(type, data)
+    }
+  }
+}
+function toast(message) {
+  $('toast').textContent = message
+  $('toast').hidden = false
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => ($('toast').hidden = true), 4400)
+}
+function modal(title, body, save, label = 'Save changes') {
+  $('modalTitle').textContent = title
+  html('modalBody', body + (save ? '<button class="primary" id="save">' + label + '</button>' : ''))
+  if (save)
+    $('save').onclick = () => {
+      if (save() !== false) $('modal').close()
+    }
+  $('modal').showModal()
+}
+$('close').onclick = () => $('modal').close()
+$('modal').onclick = (e) => {
+  if (e.target === $('modal') && e.clientX < $('modal').getBoundingClientRect().left) $('modal').close()
+}
+function showMap(route, phase = 'Standby') {
+  const routes = Object.keys(policies).slice(1)
+  $('network').classList.toggle('picked', !!route)
+  $('phase').classList.toggle('live', !!route)
+  html('phase', '<b></b>' + esc(phase))
+  html(
+    'routes',
+    routes
+      .map((k) => {
+        const [label, sub, symbol, , tone] = policies[k]
+        return (
+          '<div class="node ' +
+          (k === route ? 'focus' : '') +
+          '" style="--tone:' +
+          tone +
+          '"><span class="symbol">' +
+          icon(symbol) +
+          '</span><div><b>' +
+          label +
+          '</b><small>' +
+          sub +
+          '</small></div></div>'
+        )
+      })
+      .join('')
+  )
+  html(
+    'wires',
+    routes
+      .map((k, i) => {
+        const color = policies[k][4],
+          end = 37.5 + 75 * i
+        const path = 'M 127 150 C 211 150, 181 ' + end + ', 280 ' + end
+        const active = !route || k === route
+        return (
+          '<g fill="none" stroke="' +
+          color +
+          '" opacity="' +
+          (active ? 1 : 0.15) +
+          '"><path d="' +
+          path +
+          '" stroke-width="' +
+          (k === route ? 2.5 : 1.35) +
+          '" opacity=".7"/>' +
+          (active
+            ? '<path class="flow" style="color:' +
+              color +
+              ';animation-delay:-' +
+              i * 1.3 +
+              's" d="' +
+              path +
+              '" stroke-width="3"/>'
+            : '') +
+          '</g>'
+        )
+      })
+      .join('')
+  )
+}
+function controls() {
+  html(
+    'controls',
+    fields
+      .map(
+        ([k, label, unit, symbol, min, max, tone]) =>
+          '<div class="control" style="--tone:' +
+          tone +
+          '"><label class="metric-label" for="n-' +
+          k +
+          '"><span class="metric-symbol">' +
+          icon(symbol) +
+          '</span>' +
+          label +
+          '</label>' +
+          '<div class="setting"><input type="number" min="' +
+          min +
+          '" max="' +
+          max +
+          '" step="1" id="n-' +
+          k +
+          '"><span>' +
+          unit +
+          '</span></div>' +
+          '<input aria-label="' +
+          label +
+          '" type="range" min="' +
+          min +
+          '" max="' +
+          max +
+          '" id="r-' +
+          k +
+          '"></div>'
+      )
+      .join('')
+  )
+  for (const [k, , , symbol, min, max] of fields) {
+    const n = $('n-' + k),
+      r = $('r-' + k)
+    function set(v) {
+      budget[k] = Math.round(Math.min(max, Math.max(min, v)))
+      n.value = r.value = budget[k]
+      n.style.width = n.value.length + 0.25 + 'ch'
+      r.style.setProperty('--pc', ((+r.value - min) / (max - min)) * 100 + '%')
+    }
+    r.oninput = () => set(+r.value)
+    n.oninput = () => {
+      n.style.width = Math.max(1, n.value.length) + 0.25 + 'ch'
+    }
+    n.onchange = () => set(n.value === '' ? budget[k] : +n.value)
+    n.onfocus = () => n.select()
+    set(budget[k])
+  }
+}
+const field = (k, title, v, min, max) =>
+  '<label class="field">' +
+  title +
+  '<input id="f-' +
+  k +
+  '" type="number" value="' +
+  v +
+  '" min="' +
+  min +
+  '" max="' +
+  max +
+  '" required></label>'
+function validateModal() {
+  return [...$('modalBody').querySelectorAll('input')].every((el) => el.reportValidity())
+}
+$('advanced').onclick = () =>
+  modal(
+    'Advanced settings',
+    '<p>The quality target guides automatic routing. A lower target lets the agent favor cheaper routes. Grid intensity is an assumption you can change.</p>' +
+      field('quality', 'Quality target (%)', budget.quality, 0, 100) +
+      field('maxOutput', 'Maximum output tokens', budget.maxOutput, 1, 2048) +
+      field('intensity', 'Grid intensity (g CO₂e/kWh)', budget.intensity, 0, 3000),
+    () => {
+      if (!validateModal()) return false
+      for (const k of ['quality', 'maxOutput', 'intensity']) budget[k] = +$('f-' + k).value
+      toast('Advanced settings updated.')
+    }
+  )
+$('reset').onclick = () => {
+  budget = { ...state.defaults }
+  controls()
+  toast('All budgets and advanced settings reset.')
+}
+function setContext(value) {
+  context = value.trim()
+  $('addContext').querySelector('span').textContent = context
+    ? 'Context · ' + format(context.length) + ' chars'
+    : 'Add context'
+}
+$('addContext').onclick = () =>
+  modal(
+    'Reference context',
+    '<p>Paste a passage to answer questions about it. Compression ranks its sentences by relevance. Clear the field to remove the passage.</p><textarea id="context" rows="10" maxlength="18000" placeholder="Paste reference text here…">' +
+      esc(context) +
+      '</textarea>',
+    () => setContext($('context').value),
+    'Apply context'
+  )
+$('corpus').onclick = async () => {
+  const docs = await get('corpus')
+  modal(
+    'Knowledge base',
+    '<p>Local retrieval searches ' +
+      docs.length +
+      ' passages. The campus and fieldwork records are fictional examples. Add .md or .txt files in the knowledge folder and restart to include your own material.</p>' +
+      [...new Set(docs.map((d) => d.title))]
+        .map(
+          (t) =>
+            '<details><summary>' +
+            esc(t) +
+            '</summary>' +
+            docs
+              .filter((d) => d.title === t)
+              .map((d) => '<p>' + esc(d.text) + '</p>')
+              .join('') +
+            '</details>'
+        )
+        .join('')
+  )
+}
+$('about').onclick = () =>
+  modal(
+    'How routing works',
+    '<h3>1. Analyze the question</h3><p>EcoAgent checks for choices, reasoning cues, supplied context and matches in the local knowledge base.</p><h3>2. Compare feasible routes</h3><p>Each route uses the model tokenizer. Estimates for energy, carbon and time filter the candidates. The cheapest eligible route meeting your quality target wins. If none meets it, the highest predicted quality wins within budget.</p><h3>3. Measure the response</h3><p>The runtime checks consumption during decoding. A prompt or token can cross a budget before the next check. CPU and GPU readings include other activity on this device.</p><h3>4. Learn from feedback</h3><p>Completed queries update cost estimates. Rate an answer to update quality for that task and route. Lab feedback stays separate from benchmark calibration.</p>'
+  )
+$('runtime').onclick = () =>
+  modal(
+    'Local runtime',
+    '<p>' +
+      esc(state.error || state.loading || 'Models loaded and ready for local inference.') +
+      '</p>' +
+      [
+        ['Backend', state.engine?.backend],
+        ['GPU', state.engine?.devices.join(', ')],
+        ['CPU', state.cpu],
+        ['CPU meter', state.sources?.cpu],
+        ['GPU meter', state.sources?.gpu],
+        ['Small model', state.models?.small.name],
+        ['Large model', state.models?.large.name]
+      ]
+        .map(([k, v]) => '<div class="kv"><span>' + k + '</span><b>' + esc(v || 'Unavailable') + '</b></div>')
+        .join('') +
+      '<p>Missing channels are left blank. A combined energy or carbon value requires both meters.</p>'
+  )
+function count() {
+  $('count').textContent = format($('query').value.length) + ' / 6,000'
+}
+$('query').oninput = count
+html(
+  'examples',
+  samples
+    .map(
+      ([label, symbol], i) =>
+        '<button data-sample="' +
+        i +
+        '" style="--accent:' +
+        Object.values(policies)[i + 1][3] +
+        '">' +
+        icon(symbol) +
+        label +
+        '</button>'
+    )
+    .join('')
+)
+$('examples').onclick = (e) => {
+  const btn = e.target.closest('button')
+  if (!btn || busy) return
+  const [, , query, body = ''] = samples[btn.dataset.sample]
+  $('policy').value = 'eco'
+  $('query').value = query
+  setContext(body)
+  count()
+  $('query').focus()
+  $('result').hidden = true
+  showMap()
+}
+function refreshControls() {
+  const running = busy === 'query'
+  $('runtimeLabel').textContent = state.error
+    ? 'Setup required'
+    : !state.ready
+      ? 'Loading models'
+      : busy
+        ? 'Running'
+        : 'Local models'
+  $('runtime').classList.toggle('online', !!state.ready)
+  $('run').disabled = !state.ready || (busy && !running)
+  $('run').classList.toggle('stop', running)
+  html('run', running ? icon('square') + 'Stop generation' : icon('play') + 'Run inference <kbd>Ctrl ↵</kbd>')
+  $('newBench').disabled = !!busy || !state.ready
+  document
+    .querySelectorAll('#lab input,#lab select,#query,#addContext,#advanced,#reset')
+    .forEach((el) => (el.disabled = running))
+}
+function metrics(items) {
+  return (
+    '<div class="metrics">' +
+    items.map(([k, v]) => '<div><small>' + esc(k) + '</small><b>' + esc(v) + '</b></div>').join('') +
+    '</div>'
+  )
+}
+function wrapTable(head, rows) {
+  return (
+    '<div class="scroll"><table><thead><tr>' +
+    head.map((h) => '<th>' + h + '</th>').join('') +
+    '</tr></thead><tbody>' +
+    rows.join('') +
+    '</tbody></table></div>'
+  )
+}
+const tr = (values, attrs = '') =>
+  '<tr ' + attrs + '>' + values.map((v) => '<td>' + v + '</td>').join('') + '</tr>'
+function renderResult(r) {
+  const status =
+    r.status === 'completed'
+      ? 'Completed'
+      : r.status === 'limited'
+        ? 'Limit reached'
+        : r.status === 'cancelled'
+          ? 'Stopped'
+          : 'Rejected'
+  showMap(r.route, status)
+  const warning =
+    r.status === 'limited'
+      ? 'Generation reached a limit. ' +
+        (r.violations.length ? 'Exceeded ' + r.violations.join(', ') : 'Stopped at ' + r.reason + ' limit.')
+      : r.status === 'rejected'
+        ? 'No route fits. Increase the budgets or shorten the context.'
+        : ''
+  const buttons =
+    r.status === 'completed'
+      ? '<button class="icon" aria-label="Correct" title="Mark correct" id="up">' +
+        icon('thumbs-up') +
+        '</button><button class="icon" aria-label="Incorrect" title="Mark incorrect" id="down">' +
+        icon('thumbs-down') +
+        '</button>'
+      : ''
+  html(
+    'result',
+    '<article><div class="between"><h2>' +
+      icon('message-square') +
+      'Response</h2><div class="line">' +
+      buttons +
+      (r.answer
+        ? '<button class="icon" id="copy" aria-label="Copy response" title="Copy">' +
+          icon('copy') +
+          '</button>'
+        : '') +
+      '</div></div>' +
+      '<div class="tags"><b>' +
+      name(r.route) +
+      '</b> · ' +
+      types[r.kind] +
+      ' · ' +
+      status +
+      '</div>' +
+      (warning ? '<p class="warn">' + esc(warning) + '</p>' : '') +
+      '<div class="answer">' +
+      esc(r.answer) +
+      '</div>' +
+      metrics([
+        ['Tokens', r.tokens],
+        ['Energy', format(r.joules, 2) + ' J'],
+        ['Carbon', format(r.carbon, 3) + ' mg'],
+        ['Latency', format(r.ms) + ' ms']
+      ]) +
+      '<p class="note">' +
+      (r.verified
+        ? 'CPU ' +
+          format(r.cpuJ, 2) +
+          ' J · GPU ' +
+          format(r.gpuJ, 2) +
+          ' J · ' +
+          r.gpuSamples +
+          ' GPU samples · ' +
+          r.budget.intensity +
+          ' g CO₂e/kWh'
+        : 'Incomplete telemetry. Combined energy and carbon are unavailable.') +
+      (r.shortWindow ? ' · Short window, higher uncertainty.' : '') +
+      '</p>' +
+      '<details><summary>Routing decision</summary><p>' +
+      esc(r.why) +
+      ' Input ' +
+      (r.input ?? 0) +
+      ' tokens, output ' +
+      r.output +
+      ' tokens.' +
+      (r.saved > 0 ? ' Compression removed ' + r.saved + ' input tokens.' : '') +
+      '</p>' +
+      wrapTable(
+        ['Route', 'Quality¹', 'Input', 'Est. J', 'Est. mg', 'Est. ms', 'Decision'],
+        r.candidates.map((c) =>
+          tr([
+            name(c.route),
+            percent(c.quality),
+            c.input,
+            format(c.estimate.joules, 2),
+            format(c.estimate.carbon, 2),
+            format(c.estimate.ms),
+            c.blocked.join(', ') || (c.route === r.route ? 'Selected' : 'Eligible')
+          ])
+        )
+      ) +
+      '<p class="note">¹ Heuristic estimate updated by local feedback. It is not a guarantee of accuracy.</p></details>' +
+      r.hits
+        .map(
+          (d) =>
+            '<details><summary>' +
+            esc(d.title) +
+            ' · ' +
+            esc(d.id) +
+            '</summary><p>' +
+            esc(d.text) +
+            '</p></details>'
+        )
+        .join('') +
+      '</article>'
+  )
+  if ($('copy'))
+    $('copy').onclick = async () => {
+      await navigator.clipboard.writeText(r.answer)
+      toast('Response copied.')
+    }
+  function ratings() {
+    for (const [key, v] of [
+      ['up', true],
+      ['down', false]
+    ])
+      if ($(key)) {
+        $(key).classList.toggle('active', r.rating === v)
+        $(key).onclick = async () => {
+          const rating = r.rating === v ? null : v
+          await get('rate', { id: r.id, rating })
+          r.rating = rating
+          ratings()
+          toast('Feedback updated for future queries.')
+        }
+      }
+  }
+  ratings()
+}
+$('run').onclick = async () => {
+  if (busy) return get('stop', {})
+  if (!$('query').value.trim()) {
+    $('query').focus()
+    return toast('Enter a prompt or choose an example.')
+  }
+  busy = 'query'
+  refreshControls()
+  $('result').hidden = false
+  html(
+    'result',
+    '<article><h2>' +
+      icon('message-square') +
+      'Generating response…</h2><div id="stream" class="answer"></div></article>'
+  )
+  showMap(null, 'Analyzing')
+  try {
+    await stream(
+      'run',
+      { query: $('query').value, context, budget, policy: $('policy').value },
+      (type, data) => {
+        if (type === 'plan') showMap(data.route, 'Running')
+        if (type === 'text') $('stream').textContent = data
+        if (type === 'result') renderResult(data)
+      }
+    )
+    if (location.hash === '#history') await loadHistory()
+    if (!$('lab').hidden && $('result').getBoundingClientRect().bottom > innerHeight)
+      $('result').scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  } catch (err) {
+    toast(err.message)
+    $('result').hidden = true
+    showMap()
+  } finally {
+    busy = ''
+    refreshControls()
+  }
+}
+$('query').onkeydown = (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    e.preventDefault()
+    $('run').click()
+  }
+}
+
+function badge(k) {
+  return '<span class="badge" style="--tone:' + policies[k][3] + '">' + name(k) + '</span>'
+}
+function plot(summary) {
+  const points = summary.filter((s) => s.joules != null && s.rejected === 0)
+  if (!points.length)
+    return '<p>No complete policies have both energy readings. Review the meter status or adjust budgets.</p>'
+  const max = Math.max(1, Math.ceil((Math.max(...points.map((p) => p.joules)) * 1.1) / 5) * 5)
+  const x = (p) => 54 + (535 * p.joules) / max,
+    y = (p) => 276 - 240 * p.accuracy
+  let parts = ''
+  for (let i = 0; i <= 5; i++) {
+    const cy = 276 - i * 48,
+      cx = 54 + 107 * i
+    parts +=
+      '<path stroke="#e0e8e4" d="M54 ' +
+      cy +
+      'H589"/><text x="44" y="' +
+      (cy + 4) +
+      '" text-anchor="end">' +
+      i * 20 +
+      '%</text>' +
+      '<text x="' +
+      cx +
+      '" y="300" text-anchor="middle">' +
+      format((i * max) / 5, 2) +
+      '</text>'
+  }
+  const front = points.filter((s) => s.frontier).sort((a, b) => a.joules - b.joules)
+  parts +=
+    '<polyline points="' +
+    front.map((p) => x(p) + ',' + y(p)).join(' ') +
+    '" stroke="#17805b" stroke-dasharray="6 5" fill="none" stroke-width="2"/>'
+  for (const p of points.sort((a, b) => Number(a.frontier) - Number(b.frontier))) {
+    const color = policies[p.policy][3]
+    parts +=
+      '<g><title>' +
+      name(p.policy) +
+      ' · ' +
+      percent(p.accuracy) +
+      ' · ' +
+      format(p.joules, 2) +
+      ' J</title><circle cx="' +
+      x(p) +
+      '" cy="' +
+      y(p) +
+      '" r="' +
+      (p.frontier ? 8 : 6) +
+      '" fill="' +
+      color +
+      '" stroke="white" stroke-width="2"/>' +
+      (p.frontier
+        ? '<text x="' +
+          (x(p) > 450 ? x(p) - 12 : x(p) + 12) +
+          '" y="' +
+          (y(p) - 9) +
+          '" text-anchor="' +
+          (x(p) > 450 ? 'end' : 'start') +
+          '" style="fill:' +
+          color +
+          ';font-weight:800">' +
+          name(p.policy) +
+          '</text>'
+        : '') +
+      '</g>'
+  }
+  return (
+    '<svg class="plot" viewBox="0 0 625 340" role="img" aria-label="Exact match accuracy versus average joules per query. Values appear in the table."><text x="54" y="15">Exact match</text>' +
+    parts +
+    '<text x="320" y="330" text-anchor="middle">Mean energy per query (J)</text></svg>'
+  )
+}
+function reportView(id) {
+  const r = reportList.find((r) => r.id === id) || reportList[0]
+  if (!r)
+    return html(
+      'report',
+      '<article><h2>No benchmarks yet</h2><p>Run the local evaluation to measure each policy on the same test set.</p></article>'
+    )
+  const rows = [...r.summary].sort((a, b) => b.accuracy - a.accuracy)
+  const a = rows.find((s) => s.policy === 'eco'),
+    b = rows.find((s) => s.policy === 'large')
+  const diff = a.joules != null && b.joules && !a.rejected && !b.rejected ? 1 - a.joules / b.joules : null
+  const links = ['GreenAgentBench.csv', 'GreenAgentBench.jsonl', 'report.json', 'calibration.jsonl']
+    .map((f) => '<a href="/export/' + r.id + '/' + f + '" download>' + icon('download') + f + '</a>')
+    .join('')
+  const interval = (values) => values.map((v) => format(v, 1)).join(' to ')
+  const paired = r.paired?.large
+  const uncertainty = paired
+    ? '<details><summary>Uncertainty versus the large model</summary><p>Paired 95% bootstrap intervals over ' +
+      paired.items +
+      ' questions, with repeated passes averaged within each question.</p><p>Exact match difference in percentage points · ' +
+      interval(paired.deltaAccuracyPP95) +
+      '</p><p>Energy savings in percent · ' +
+      interval(paired.energySavingsPct95) +
+      '</p><p class="note">These intervals describe sensitivity to this set of questions. They exclude sensor error.</p></details>'
+    : ''
+  html(
+    'report',
+    '<div class="report-head between"><select aria-label="Benchmark date" id="choose" class="chooser">' +
+      reportList
+        .map(
+          (s) =>
+            '<option value="' +
+            s.id +
+            '" ' +
+            (s.id === r.id ? 'selected' : '') +
+            '>' +
+            date(s.started) +
+            (s.calibrated ? ' · Calibrated' : ' · No calibration') +
+            '</option>'
+        )
+        .join('') +
+      '</select><p>' +
+      r.questions +
+      ' questions · ' +
+      r.repeats +
+      ' passes · ' +
+      r.sampleCount +
+      ' scored runs</p></div>' +
+      '<div class="comparison"><article><h2>' +
+      icon('chart-scatter') +
+      'Accuracy and energy</h2>' +
+      plot(rows) +
+      '<p class="note">The dashed line connects Pareto-efficient policies. Higher accuracy and lower energy are better.</p></article>' +
+      '<article><h2>' +
+      icon('leaf') +
+      'EcoAgent results</h2>' +
+      metrics([
+        ['Exact match', percent(a.accuracy)],
+        ['Energy / query', format(a.joules, 2) + ' J']
+      ]) +
+      '<p>' +
+      (diff == null
+        ? 'Comparison unavailable. Check the sensors and rejected requests.'
+        : percent(Math.abs(diff)) +
+          (diff >= 0 ? ' less' : ' more') +
+          ' energy per query than the fixed large model in this experiment.') +
+      '</p><h3>Route distribution</h3>' +
+      Object.keys(policies)
+        .slice(1)
+        .map(
+          (k) =>
+            '<div class="distribution">' +
+            badge(k) +
+            '<div><b style="background:' +
+            policies[k][3] +
+            ';width:' +
+            ((r.routes[k] || 0) * 100) / a.n +
+            '%"></b></div><span>' +
+            format(r.routes[k] || 0) +
+            '</span></div>'
+        )
+        .join('') +
+      '<p class="note">' +
+      a.short +
+      ' of ' +
+      a.n +
+      ' adaptive runs had short measurement windows. Repeated passes share questions.</p></article></div>' +
+      '<article class="spaced"><h2>Policy comparison</h2>' +
+      wrapTable(
+        [
+          'Policy',
+          'Correct',
+          'Accuracy',
+          'Energy',
+          'CPU',
+          'GPU',
+          'CO₂e',
+          'Mean time',
+          'P95 time',
+          'Tokens',
+          'Frontier'
+        ],
+        rows.map((s) =>
+          tr([
+            badge(s.policy),
+            s.correct + ' / ' + s.n,
+            percent(s.accuracy),
+            format(s.joules, 2) + ' J',
+            format(s.cpuJ, 2) + ' J',
+            format(s.gpuJ, 2) + ' J',
+            format(s.carbon, 2) + ' mg',
+            format(s.ms) + ' ms',
+            format(s.p95Ms) + ' ms',
+            format(s.tokens),
+            s.frontier ? 'Yes' : '—'
+          ])
+        )
+      ) +
+      '<p class="note">Means include all attempts. Rejected or truncated responses count as incorrect. Exact match can miss correct answers written as sentences.</p>' +
+      '<details><summary>Task breakdown and limits</summary>' +
+      wrapTable(
+        ['Policy', ...Object.keys(r.byCategory).map((k) => types[k]), 'Limited', 'Rejected', 'Metered'],
+        rows.map((s) =>
+          tr([
+            name(s.policy),
+            ...Object.values(r.byCategory).map((group) =>
+              percent(group.find((g) => g.policy === s.policy).accuracy)
+            ),
+            s.limited,
+            s.rejected,
+            s.measured + ' / ' + s.n
+          ])
+        )
+      ) +
+      '</details>' +
+      uncertainty +
+      '<details><summary>Experiment settings</summary><p>' +
+      esc(r.hardware.cpu) +
+      ' · ' +
+      esc(r.hardware.devices.join(', ')) +
+      ' · ' +
+      esc(r.hardware.backend) +
+      '</p><p>' +
+      esc(r.hardware.meters.cpu) +
+      ' · ' +
+      esc(r.hardware.meters.gpu) +
+      ' · ' +
+      r.budget.intensity +
+      ' g CO₂e/kWh</p><p>Seed ' +
+      r.seed +
+      ' · ' +
+      r.calibration +
+      ' calibration runs · Quality target ' +
+      r.budget.quality +
+      '%</p><p>' +
+      r.budget.tokens +
+      ' total tokens · ' +
+      r.budget.maxOutput +
+      ' output tokens · ' +
+      r.budget.joules +
+      ' J · ' +
+      r.budget.carbon +
+      ' mg CO₂e · ' +
+      r.budget.latency +
+      ' ms</p></details>' +
+      '<div class="downloads">' +
+      links +
+      '</div></article>'
+  )
+  $('choose').onchange = () => reportView($('choose').value)
+}
+async function loadReports() {
+  reportList = await get('reports')
+  reportView()
+}
+function progress(p) {
+  $('progress').hidden = false
+  html(
+    'progress',
+    '<article><div class="between"><h3>' +
+      esc(p.phase || 'Preparing') +
+      ' · ' +
+      (p.current || 0) +
+      ' / ' +
+      (p.total || '…') +
+      '</h3><button id="stopBench">Stop</button></div><progress value="' +
+      (p.current || 0) +
+      '" max="' +
+      (p.total || 1) +
+      '"></progress></article>'
+  )
+  $('stopBench').onclick = () => get('stop', {})
+}
+async function runBenchmark(options) {
+  busy = 'benchmark'
+  refreshControls()
+  progress({})
+  try {
+    await stream('benchmark', options, (type, data) => {
+      if (type === 'progress') progress(data)
+    })
+    await loadReports()
+    toast('Benchmark saved.')
+  } catch (err) {
+    toast(err.message)
+  } finally {
+    busy = ''
+    refreshControls()
+    $('progress').hidden = true
+  }
+}
+$('newBench').onclick = () =>
+  modal(
+    'Run benchmark',
+    '<p>Each pass evaluates ' +
+      state.questions +
+      ' questions across five policies. Models stay warm. Calibration uses ' +
+      state.training +
+      ' separate questions and freezes the profile before scoring.</p>' +
+      field('repeat', 'Passes', 3, 1, 20) +
+      field('seed', 'Shuffle seed', 42, 0, 4294967295) +
+      field('factor', 'Grid intensity (g CO₂e/kWh)', budget.intensity, 0, 3000) +
+      '<label class="field">Calibrate before the test<input type="checkbox" id="cal" checked></label><label class="field">Apply current lab budgets<input type="checkbox" id="custom"></label>' +
+      '<p class="note">Defaults use 1,024 tokens, 128 output tokens, 250 J, 40 mg CO₂e and 5,000 ms. Lab queries pause during evaluation.</p>',
+    () => {
+      if (!validateModal()) return false
+      runBenchmark({
+        repeats: +$('f-repeat').value,
+        seed: +$('f-seed').value,
+        calibrate: $('cal').checked,
+        budget: { ...($('custom').checked ? budget : {}), intensity: +$('f-factor').value }
+      })
+    },
+    'Start evaluation'
+  )
+async function loadHistory() {
+  history = await get('history')
+  html(
+    'log',
+    '<article><h2>Recent queries</h2>' +
+      (history.length
+        ? wrapTable(
+            ['Prompt', 'Route', 'Status', 'Tokens', 'Energy', 'CO₂e', 'Time', 'Run date'],
+            history.map((r, i) =>
+              tr([
+                '<button class="recall" data-index="' + i + '">' + esc(r.query) + '</button>',
+                name(r.route),
+                r.status,
+                r.tokens,
+                format(r.joules, 2) + ' J',
+                format(r.carbon, 2) + ' mg',
+                format(r.ms) + ' ms',
+                date(r.timestamp)
+              ])
+            )
+          )
+        : '<p class="spaced">Your queries will appear here after your first run.</p>') +
+      '</article>'
+  )
+  $('log').onclick = (e) => {
+    const btn = e.target.closest('button')
+    if (!btn || busy) return
+    const r = history[btn.dataset.index]
+    $('query').value = r.query
+    count()
+    setContext(r.context)
+    $('policy').value = r.policy
+    budget = { ...r.budget }
+    controls()
+    $('result').hidden = false
+    renderResult(r)
+    location.hash = 'lab'
+  }
+}
+async function navigate() {
+  const page = ['benchmarks', 'history'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'lab'
+  document.querySelectorAll('main>section').forEach((s) => (s.hidden = s.id !== page))
+  document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('active', a.hash === '#' + page))
+  if (page === 'history') await loadHistory()
+  if (page === 'benchmarks') await loadReports()
+  window.scrollTo(0, 0)
+}
+async function connect() {
+  try {
+    state = await get('state')
+    if (!budget.tokens) {
+      budget = { ...state.defaults }
+      controls()
+    }
+    if (state.active?.job === 'benchmark' && !busy) {
+      busy = 'external'
+      progress(state.active)
+    }
+    if (busy === 'external') {
+      if (!state.active) {
+        busy = ''
+        $('progress').hidden = true
+        await loadReports()
+      } else progress(state.active)
+    }
+    refreshControls()
+    if (state.error) toast(state.error)
+    else if (!state.ready || busy === 'external') setTimeout(connect, 1200)
+  } catch {
+    toast('Cannot reach EcoAgent. Start the local server and retry.')
+    setTimeout(connect, 4000)
+  }
+}
+window.addEventListener('hashchange', navigate)
+window.addEventListener('unhandledrejection', (e) => toast(e.reason.message))
+icons()
+showMap()
+connect()
+navigate()
