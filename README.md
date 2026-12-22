@@ -2,6 +2,12 @@
 
 EcoAgent runs local Qwen models under token, energy, carbon and latency budgets. A Python backend serves the inference lab, benchmark dashboard and run history on [127.0.0.1:4321](http://127.0.0.1:4321). The browser interface, fonts and icons are local. No cloud inference or API key is required.
 
+## Python benchmark results
+
+The [900-question benchmark](docs/RESULTS.md) used 540 training, 180 validation and 180 held-out questions. EcoAgent answered **60/180** correctly (33.3%) at **15.73 net J per query**. Direct 4B answered **48/180** correctly (26.7%) at **15.60 J**. HotpotQA accounted for the entire gain of 12 correct answers. The 30% energy-saving target was missed. The 95% interval for energy savings includes zero, and the initial repeatability check exceeded the 10% limit.
+
+Open [Benchmarks](http://127.0.0.1:4321/#benchmarks) after starting the app to compare the seven measured policies and download the logs. The [benchmark report](output/pdf/20261222T223111089Z/EcoAgent-Benchmark-Report.pdf) and [technical guide](output/pdf/20261222T223111089Z/EcoAgent-Technical-Guide.pdf) cover this run.
+
 ## Start on Windows
 
 Double-click **Start EcoAgent.cmd**. The launcher checks the model files, starts FastAPI and opens the dashboard. Wait for **Local models** in the header. Keep the terminal open while working and press Ctrl+C to stop the server and its model workers.
@@ -56,7 +62,7 @@ For a short pipeline check use `--suite public --size 5`. A full run makes 5,400
 | `sensitivity` | Compare strict arithmetic scoring with the exploratory last-number check |
 | `audit` | Rebuild summaries and verify saved results. Installing public data also enables reference rescoring |
 
-Replace RUN_ID with the name of a folder under `storage/benchmarks/v5/`. New runs record the Python and model versions, settings, split fingerprints, idle readings and fixed and adaptive logs. Earlier v3 and v4 reports remain available in the dashboard. [Historical results](docs/RESULTS.md) describe the earlier implementation. [The evaluation protocol](docs/PROTOCOL.md) explains the current method.
+Replace RUN_ID with the name of a folder under `storage/benchmarks/v5/`. To verify the published results, use `python -m ecoagent audit 20261222T223111089Z`. Every new run saves its own model versions, settings, split fingerprints, idle readings and logs. The [evaluation protocol](docs/PROTOCOL.md) explains the method. Earlier v3 and v4 reports remain available in the dashboard and the [protocol 4 archive](docs/RESULTS-v4.md).
 
 ## Check the installation
 
