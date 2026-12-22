@@ -19,3 +19,6 @@ storage/benchmarks/v3/*
 !storage/benchmarks/v4/
 storage/benchmarks/v4/*
 !storage/benchmarks/v4/20261222T171559097Z/
+!storage/benchmarks/v5/
+storage/benchmarks/v5/*
+!storage/benchmarks/v5/20261222T223111089Z/
