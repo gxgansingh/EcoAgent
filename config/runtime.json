@@ -1,0 +1,30 @@
+{
+  "version": "b13638",
+  "sha256": "3fcf65cb3fcf67e4d8f5aef195891af0b5f789bd2da34deddda16f36cd773b05",
+  "files": {
+    "LICENSE-LLVM-OpenMP": "fdad1758a9e1f9d5a81e18879b3406772115edc92c24bfa36b70c654f325e8e4",
+    "ggml-base.dll": "64110e50ca4bb5a54d4e7af0542b126b6af87e9aa4a6e7b2360551a9961ccc92",
+    "ggml-cpu-alderlake.dll": "7a0761c6e17340e099dcac65c9df251ae1cc935fcf97a3c393521c1d3a2db17e",
+    "ggml-cpu-cannonlake.dll": "ac5e8e72f85b3142300af0ea557637d2c7f947ce76d0b41221cf8dac5ec76ba3",
+    "ggml-cpu-cascadelake.dll": "c954ba3e620a3fc2284a2b2b4405468d29b8230fad546ed8f1e2b25e54ddacdc",
+    "ggml-cpu-cooperlake.dll": "aa9c69f2e1a966863b3add9f23d5f9a22535f92b2fe2f2622ad83e3ed74c9fc7",
+    "ggml-cpu-haswell.dll": "6916923b08e4d8bda6c4503fb20abdcb73543d3dfb0b8f1531b0d7818fac4130",
+    "ggml-cpu-icelake.dll": "905146c8a49f06a18358c5ea4d45192350a938c1a65d657f954a7091646f7514",
+    "ggml-cpu-ivybridge.dll": "b8d8bd2fb434628fd6571b5f6501a452f0b7ded8d795404b0f48447a275a3262",
+    "ggml-cpu-piledriver.dll": "a1fb62b95ac445799e08b7da3b1ac544bd16debd809328095837e19b00744ef2",
+    "ggml-cpu-sandybridge.dll": "5205a2717c77370327ec478d772ab2349001c331ee50972cd03b1ecdb8691247",
+    "ggml-cpu-sapphirerapids.dll": "cb783d02acae989532d1d3a2729c1d48acc16bf40807de3547a6f296d0b7c3c8",
+    "ggml-cpu-skylakex.dll": "3e81738b9fa7f414f2773962aaf96a2b05fd80cf0387eff8cec8d24b10464065",
+    "ggml-cpu-sse42.dll": "3b47b3fb952e0d4e91df25fce9ebed6a088442ad6e33fb628c9f0912be1c0df8",
+    "ggml-cpu-x64.dll": "a476008d4b0223fce80cb88c60290e0dafba29f51edbbde1fd292415beb28f24",
+    "ggml-cpu-zen4.dll": "102e6f3b1145123d8360554cbf037cbeb8551e2dd6be92a00a794e69d12ce1cf",
+    "ggml-vulkan.dll": "9381d885037a9e57cd1e0e1b7d2f33a8416bd65d3dc3ad9986a5d9327c8eee7b",
+    "ggml.dll": "d0d353868e5184f00439f0b1a136905d14188dadf3856c36b0a862aa1124988b",
+    "libomp.dll": "1e4222f195d84e7355109d778e751dfe3c085e42c947f7fe3d7853181329dd40",
+    "llama-common.dll": "06da3a61f377302923762cfe065cf695c182d99a3211e718b9e306e47e9c8511",
+    "llama-server-impl.dll": "8ddfad1ccf03ac533aa879e49c3b7a437d27d6c242f83e9415c2580c3e500edf",
+    "llama-server.exe": "672c7e5a8c0d4a5fcd0da34a3b3db34ab50c8010b78afe3cd29a5f02dc3e3209",
+    "llama.dll": "53debf66382635a00ccaafd915f3cdf9b9727af580583c302228f95903d654a6",
+    "mtmd.dll": "017b12ba86ddd35a44a3394d94d2a5d51682693dce249d4861d7a6a7413d3e32"
+  }
+}

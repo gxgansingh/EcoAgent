@@ -1,4 +1,4 @@
-# EcoAgent evaluation protocol 4
+# EcoAgent evaluation protocol 5
 
 The experiment compares six fixed inference strategies with a live adaptive policy on the same questions. Its target is at least 30% lower mean net energy than the direct large model, with at most two percentage points of exact-match loss. A separate ten-run check flags energy variation at or above 10%. A target can be missed even when an adaptive policy answers more questions correctly.
 
@@ -8,12 +8,12 @@ The experiment compares six fixed inference strategies with a live adaptive poli
 |---|---|---|
 | Small LLM | Qwen3 0.6B | Prompt and any supplied passage |
 | Large LLM | Qwen3 4B Instruct 2507 | Prompt and any supplied passage |
-| Retrieval | 0.6B | Local BM25 search or supplied passage |
+| Retrieval | 0.6B | Hybrid FAISS and BM25 search or a supplied passage |
 | 4B + RAG | 4B | Same retrieval settings |
 | Compression | 0.6B | Extractive sentence selection after retrieval |
 | 4B + compact RAG | 4B | Same compression rules |
 
-Both Q4_K_M models stay resident. Each call starts with a fresh sequence, greedy decoding and a 4,096-token context. The analyzer identifies choice questions, reasoning cues, document needs and input length. It uses tokenizers and lexical search without a preliminary generation. Fixed retrieval calls fall back to the original question if nothing matches. A fixed compression trial can save zero tokens. On questions without documents these strategies can therefore produce equivalent answers.
+Both Q4_K_M models stay resident. Each call starts with a fresh sequence, greedy decoding and a 4,096-token context. The analyzer identifies choice questions, reasoning cues, document needs and input length. Python compares lexical BM25 scores with normalized inner products from a FAISS index of BGE Small English vectors. The encoder uses a separate CPU worker. Queries and documents share the same vector space. No generative model call is needed for analysis. Fixed retrieval calls fall back to the original question if nothing matches. A fixed compression trial can save zero tokens. On questions without documents these strategies can therefore produce equivalent answers.
 
 The adaptive selector discards candidates above the input or output allowance, over forecast energy, time or CO₂ budgets, or missing required evidence. Compression requires a passage of at least 48 tokens, at least 12 tokens saved and positive mean net savings from paired successful training calls on that model. Search and compression costs in fixed calls are part of those measurements. Adaptive planning also pays for preparing candidates it does not use.
 
@@ -33,7 +33,7 @@ Scoring normalizes Unicode, case, whitespace and terminal punctuation. A valid c
 
 ## Training and validation
 
-Correctness is a smoothed binomial estimate for each task type and strategy, with four prior observations and the fixed prior probabilities in [policy.js](../src/policy.js). Limits count as failures. Initial time and energy models depend on model size and input and expected output tokens. Training estimates multiplicative corrections from measured versus predicted costs. Estimates for each task and route shrink toward the model-wide prediction with weight eight. This compact statistical router runs on the CPU.
+The Python learner fits a separate scikit-learn logistic regression for each strategy using task type, difficulty, length, evidence availability, prompt tokens, expected answer length and tokens removed. If the labels contain only one class, a smoothed constant probability replaces logistic regression. Limited generations count as failures. Ridge regressions estimate log-transformed time and energy using measured calls. The final estimate blends 90% fitted cost and 10% model-level cost. Untrained routes start with [rule-based priors](../ecoagent/routing.py). Only numeric coefficients are saved. Applying an approved version rechecks the measurements and the validation gate.
 
 Validation replays fixed responses at a range of quality thresholds. The candidate maximizes exact match, breaking ties by lower energy and then proximity to the configured threshold. Approval requires comparable readings and either improved accuracy or equal accuracy with lower energy. The selected profile and threshold are hashed and frozen before live adaptive testing. Training, validation and test roles do not change when test answers arrive. Local ratings never enter benchmark training. The dashboard only activates an approved version on request.
 
@@ -42,12 +42,12 @@ The learning curve varies the number of training questions while keeping the val
 ## Measurement and uncertainty
 
 - CPU energy comes from the package 0 counter, via Windows RAPL or Linux powercap. NVIDIA energy uses NVML device 0. On systems with multiple GPUs check that this is the inference device.
-- Idle sampling waits 4.5 seconds then records nine windows of roughly 600 ms. The median watts for each channel are saved. The CLI samples before loading weights. The lab uses its startup baseline.
+- Idle sampling waits 4.5 seconds then records nine windows of roughly 600 ms. The median watts for each channel are saved. The CLI and lab sample before loading weights. A resumed run uses the recorded baseline.
 - GPU power samples are integrated with the trapezoidal rule. For windows of at least one second the cumulative counter is preferred if available and consistent within 25% of the integral, or when the integral is unavailable. Short windows are flagged below 100 ms for instantaneous power and below one second for averaged power.
 - Net energy is the sum of each channel's gross joules less its idle watts multiplied by elapsed seconds. Each channel has a floor of zero. The log flags values below idle. A missing channel leaves combined energy and CO₂ unavailable. A repeated sample records mean and sample standard deviation within each question and route.
-- A single timer covers planning, model calls, verification and retries. Model loading, the idle probe, prior calibration, HTTP transport and database writes are outside the query interval. The figures measure package and GPU activity on a shared device. They exclude losses at the wall socket, the display and embodied emissions.
+- A single timer covers planning, model calls, verification and retries. Model loading, index building, the idle probe, prior calibration, browser transport and database writes are outside the query interval. Local model-server requests, query embedding, search and tokenization are included. The figures measure package and GPU activity on a shared device. They exclude losses at the wall socket, the display and embodied emissions.
 - Estimated CO₂ in milligrams is `net joules × intensity / 3,600`. The adjustable default of 675 g CO₂/kWh uses the weighted Indian grid average in [CEA database version 22, Table S](https://cea.nic.in/api/cdm-report-version/view-pdf/en/82). At this factor 360 J corresponds to 67.5 mg CO₂. It is an assumed grid factor, independent of the live power measurement.
 - The Pareto frontier excludes any policy with missing combined energy or rejected items. A point is dominated if another uses no more energy and has at least equal accuracy with a strict improvement in one dimension. Joules per correct answer divide total measured energy by the number correct.
 - The report includes mean and sample standard deviation of energy, latency median and 95th percentile, tokens, route agreement with the oracle and planning time. Paired bootstrap intervals average passes by question before 5,000 seeded question-level draws. They capture variation in question composition and exclude meter calibration uncertainty.
 
-[Current results](RESULTS.md) · [Reproduction commands](../README.md) · [Archived protocol 3](PROTOCOL-v3.md)
+[Historical results](RESULTS.md) · [Reproduction commands](../README.md)

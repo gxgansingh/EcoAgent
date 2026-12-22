@@ -1,0 +1,277 @@
+"""Integrity checks, result reconstruction, version activation and rollback."""
+
+import hashlib
+import math
+import os
+from pathlib import Path
+
+from .analysis import gate, group, summarize, train
+from .benchmark import csv_text, folder, report_from, stable
+from .data import ready, records, score, suite
+from .energy import carbon, corrected
+from .retrieval import corpus
+from .settings import (
+    CONFIG,
+    FIXED,
+    MODELS,
+    ROOT,
+    STORAGE,
+    Invalid,
+    clean,
+    fingerprint,
+    load,
+    save,
+)
+
+# The original trained model is numeric JSON. It predates the Python learner.
+ARCHIVED_ROUTER = "d95e974377c610271de8d04552faf69082f748c00fdc26ebdcae2969343d9cb5"
+
+
+def require(valid, message):
+    if not valid:
+        raise Invalid(message)
+
+
+def log_hash(path):
+    # Hash the compact record bytes to retain the previous floating-point encoding.
+    return hashlib.sha256(b"[" + b",".join(path.read_bytes().splitlines()) + b"]").hexdigest()
+
+
+def validated_model(run_id):
+    if run_id is None:
+        return {"version": "rules", "quality": None, "profile": {}}
+    path = folder(run_id)
+    r = load(path / "report.json")
+    require(r["protocol"] in (4, 5) and r["id"] == run_id, "Invalid router run.")
+    plan = load(path / "plan.json")
+    require(
+        plan["options"] == r["options"]
+        and plan["id"] == run_id
+        and log_hash(path / "matrix.jsonl") == r["matrixHash"],
+        "Inconsistent experiment manifest.",
+    )
+    if r["protocol"] == 4:
+        model = r["router"]
+        require(fingerprint(model) == ARCHIVED_ROUTER, "Unrecognized legacy router.")
+    else:
+        matrix = records(path / "matrix.jsonl")
+        require(
+            len(matrix) == plan["total"]
+            and plan["models"] == MODELS
+            and plan["configHash"] == fingerprint(CONFIG),
+            "Experiment settings changed.",
+        )
+        model = train(matrix, r["options"])
+    require(
+        model["approved"]
+        and gate(model["baseline"], model.get("proposed"))
+        and model["version"] == r["router"]["version"],
+        "Router failed validation.",
+    )
+    return model
+
+
+class Registry:
+    def __init__(self, file=None):
+        self.file = Path(file or os.getenv("ECO_ROUTER_FILE", STORAGE / "router.json"))
+        saved = load(self.file) if self.file.is_file() else {}
+        self.active, self.previous = saved.get("active"), saved.get("previous")
+        self.model = validated_model(self.active)
+
+    def state(self):
+        return {
+            "active": self.active,
+            "previous": self.previous,
+            "version": self.model["version"],
+            "quality": self.model["quality"],
+        }
+
+    def switch(self, run_id):
+        if not run_id or not isinstance(run_id, str):
+            raise Invalid("Choose a validated router.")
+        target = self.previous if run_id == "rollback" else run_id
+        candidate = validated_model(target)
+        if target != self.active:
+            save(self.file, {"active": target, "previous": self.active})
+            self.previous, self.active, self.model = self.active, target, candidate
+        return self.state()
+
+
+def same(a, b):
+    if isinstance(a, dict):
+        return isinstance(b, dict) and a.keys() == b.keys() and all(same(v, b[k]) for k, v in a.items())
+    if isinstance(a, list):
+        return isinstance(b, list) and len(a) == len(b) and all(same(x, y) for x, y in zip(a, b))
+    if type(a) in (float, int):
+        return type(b) in (float, int) and math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-9)
+    return a == b
+
+
+def audit(run_id):
+    path = folder(run_id)
+    r = load(path / "report.json")
+    v = r["protocol"]
+    test = records(path / "GreenAgentBench.jsonl")
+    cal = records(path / "calibration.jsonl")
+    require(r["sampleCount"] == len(test) and len(cal) == r["calibration"], "Record count mismatch.")
+    rebuilt_summary = summarize(test)
+    require(
+        len(rebuilt_summary) == len(r["summary"])
+        and all(same(s, {k: t[k] for k in s}) for s, t in zip(rebuilt_summary, r["summary"])),
+        "Summary differs from logs.",
+    )
+    data = None
+    if v == 3:
+        questions = records(ROOT / "data/test.jsonl")
+        training = records(ROOT / "data/calibration.jsonl") if r["calibrated"] else []
+        require(
+            fingerprint(questions) == r["testHash"]
+            and fingerprint(training) == r["calibrationHash"]
+            and fingerprint(corpus()) == r["corpusHash"],
+            "Archived dataset changed.",
+        )
+        data = {q["id"]: q for q in questions + training}
+        rows = test + cal
+    else:
+        plan = load(path / "plan.json")
+        matrix, adaptive = records(path / "matrix.jsonl"), records(path / "adaptive.jsonl")
+        rows = matrix + adaptive
+        opts = plan["options"]
+        require(
+            plan["total"] == len(matrix) and plan["id"] == run_id and opts == r["options"],
+            "Run manifest changed.",
+        )
+        require(
+            log_hash(path / "matrix.jsonl") == r["matrixHash"]
+            and log_hash(path / "adaptive.jsonl") == r["adaptiveHash"],
+            "Raw logs changed.",
+        )
+        require(
+            [a for a in matrix if a["split"] != "test"] == cal
+            and [a for a in matrix if a["split"] == "test"] + adaptive == test,
+            "Mismatched exports.",
+        )
+        require(
+            same(
+                stable(plan["repeatability"]["probes"]),
+                {k: x for k, x in plan["repeatability"].items() if k != "probes"},
+            ),
+            "Probe mismatch.",
+        )
+        require(
+            fingerprint(corpus() if opts["suite"] == "local" else []) == plan["corpusHash"],
+            "Corpus changed.",
+        )
+        if opts["suite"] == "local" or ready():
+            sets = suite(opts["suite"], opts["size"], opts["seed"])
+            require(fingerprint(sets) == plan["dataHash"], "Data fingerprint changed.")
+            data = {q["id"]: q for split in sets.values() for q in split}
+            required = {q["id"]: k for k, g in sets.items() for q in g}
+            require(all(required.get(a["item"]) == a["split"] for a in rows), "Split mismatch.")
+        for g in group(rows, "item"):
+            splits = {a["split"] for a in g}
+            require(len(splits) == 1, "Cross-split item.")
+            held = "test" in splits
+            expected = {
+                (p, i)
+                for p in ((*FIXED, "eco") if held else FIXED)
+                for i in range(1, (opts["repeats"] if held else 1) + 1)
+            }
+            require({(a["policy"], a["pass"]) for a in g} == expected, "Incomplete experiment design.")
+        if v == 5:
+            model = train(matrix, opts)
+            rebuilt = report_from(plan, matrix, adaptive, model)
+            require(
+                same(rebuilt, {k: val for k, val in r.items() if k != "finished"}),
+                "Rebuilt report differs.",
+            )
+            require(
+                (path / "GreenAgentBench.csv").read_text(encoding="utf8")
+                == csv_text(test).replace("\r\n", "\n"),
+                "CSV changed.",
+            )
+        elif r["router"]["approved"]:
+            validated_model(run_id)
+        if (path / "repeat-sample.json").exists():
+            sample = load(path / "repeat-sample.json")
+            if v == 5:
+                require(fingerprint(sample["rows"]) == sample["rowsHash"], "Repeat records changed.")
+            require(same(sample["summary"], summarize(sample["rows"])), "Repeat summary mismatch.")
+            require(len(sample["rows"]) == 21 * len(sample["items"]), "Repeat count mismatch.")
+            for g in group(sample["rows"], "item", "policy"):
+                require([a["pass"] for a in g] == [1, 2, 3], "Missing repeat.")
+                check = stable(g)
+                check.pop("pass")
+                check["key"] = g[0]["item"] + "/" + g[0]["policy"]
+                require(
+                    any(same(check, item) for item in sample["within"]), "Repeat deviation mismatch."
+                )
+            if data:
+                for a in sample["rows"]:
+                    require(
+                        a["correct"]
+                        == (a["status"] == "completed" and score(a["answer"], data[a["item"]])),
+                        "Repeat label mismatch.",
+                    )
+    seen = set()
+    for a in rows:
+        key = (a["item"], a["policy"], a["pass"])
+        require(a["benchmark"] == run_id and key not in seen, "Duplicate or misidentified record.")
+        seen.add(key)
+        if data:
+            item = data[a["item"]]
+            require(
+                a["correct"] == (a["status"] == "completed" and score(a["answer"], item)),
+                "Reference mismatch for " + a["item"],
+            )
+            if v == 3:
+                require(
+                    a["query"] == item["query"] and a["references"] == item["answers"],
+                    "Archived reference changed.",
+                )
+            else:
+                require(
+                    a["queryHash"] == fingerprint(clean(item["query"])), "Prompt fingerprint changed."
+                )
+        require(
+            a["tokens"] == a.get("input", 0) + a["output"] and a["tokens"] <= a["budget"]["tokens"],
+            "Token accounting mismatch.",
+        )
+        if v >= 4:
+            require(
+                not {"query", "context", "hits", "references"}.intersection(a), "Unexpected source text."
+            )
+            require(
+                sum(t["input"] + t["output"] for t in a["attempts"]) == a["tokens"]
+                and len(a["attempts"]) <= (2 if a["policy"] == "eco" and opts["verify"] else 1),
+                "Attempt mismatch.",
+            )
+            gross = {
+                "ms": a["ms"],
+                "cpuJ": a["grossCpuJ"],
+                "gpuJ": a["grossGpuJ"],
+                "joules": a["grossJ"],
+            }
+            summed = None if None in (gross["cpuJ"], gross["gpuJ"]) else gross["cpuJ"] + gross["gpuJ"]
+            require(same(gross["joules"], summed), "Gross energy mismatch.")
+            expected = corrected(gross, plan["idle"])
+            require(
+                all(same(a[k], expected[k]) for k in ("cpuJ", "gpuJ", "belowIdle", "joules")),
+                "Idle accounting mismatch.",
+            )
+        j = None if None in (a["cpuJ"], a["gpuJ"]) else a["cpuJ"] + a["gpuJ"]
+        require(
+            same(a["joules"], j) and same(a["carbon"], carbon(j, a["budget"]["intensity"])),
+            "Energy or carbon mismatch.",
+        )
+    print(
+        "Verified",
+        run_id,
+        len(rows),
+        "records.",
+        "References rescored." if data else "Install public datasets to rescore references.",
+    )
+    for s in r["summary"]:
+        print(
+            f"  {s['policy']:16} {s['correct']:3}/{s['n']}   {s['accuracy']:.1%}   {s['joules'] if s['joules'] is None else round(s['joules'], 3)} J"
+        )

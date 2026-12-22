@@ -305,7 +305,7 @@ $('corpus').onclick = async () => {
   const docs = await get('corpus')
   modal(
     'Knowledge base',
-    '<p>Local retrieval searches ' +
+    '<p>FAISS and keyword retrieval search ' +
       docs.length +
       ' passages. The included records are fictional examples. Add .md or .txt files in the knowledge folder and restart to include your own material.</p>' +
       [...new Set(docs.map((d) => d.title))]
@@ -532,7 +532,7 @@ function renderResult(r) {
               ])
             )
           ) +
-          '<p class="note">¹ Quality estimates combine routing priors with available feedback. Actual accuracy varies.</p>') +
+          '<p class="note">¹ Quality estimates use the active router and available feedback. Actual accuracy varies.</p>') +
       '</details>' +
       r.hits
         .map(
@@ -911,7 +911,7 @@ function reportView(id) {
     'report.json',
     'calibration.jsonl',
     ...(r.repeatSample ? ['repeat-sample.json'] : []),
-    ...(r.protocol === 4 ? ['matrix.jsonl', 'adaptive.jsonl', 'plan.json'] : [])
+    ...(r.protocol >= 4 ? ['matrix.jsonl', 'adaptive.jsonl', 'plan.json'] : [])
   ]
     .map((f) => '<a href="/export/' + r.id + '/' + f + '" download>' + icon('download') + f + '</a>')
     .join('')
@@ -938,8 +938,8 @@ function reportView(id) {
             (s.id === r.id ? 'selected' : '') +
             '>' +
             date(s.started) +
-            (s.protocol === 4
-              ? ' · ' + (s.options.suite === 'public' ? 'Public' : 'Local') + ' · v4'
+            (s.protocol >= 4
+              ? ' · ' + (s.options.suite === 'public' ? 'Public' : 'Local') + ' · v' + s.protocol
               : ' · Archive v3') +
             '</option>'
         )
@@ -975,7 +975,7 @@ function reportView(id) {
           (diff >= 0 ? ' less' : ' more') +
           ' energy per query than the fixed large model in this experiment.') +
       '</p>' +
-      (r.protocol === 4 && !r.repeatability.pass
+      (r.protocol >= 4 && !r.repeatability.pass
         ? '<p class="warn">Exploratory result · ' +
           (r.repeatability.cv == null
             ? 'probe incomplete'
@@ -1013,7 +1013,7 @@ function reportView(id) {
           'Energy',
           'CPU',
           'GPU',
-          r.protocol === 4 ? 'CO₂' : 'CO₂e',
+          r.protocol >= 4 ? 'CO₂' : 'CO₂e',
           'Mean time',
           'P95 time',
           'Tokens',
@@ -1065,7 +1065,7 @@ function reportView(id) {
       esc(r.hardware.meters.gpu) +
       ' · ' +
       r.budget.intensity +
-      (r.protocol === 4 ? ' g CO₂/kWh' : ' g CO₂e/kWh') +
+      (r.protocol >= 4 ? ' g CO₂/kWh' : ' g CO₂e/kWh') +
       '</p><p>Seed ' +
       r.seed +
       ' · ' +
@@ -1080,13 +1080,13 @@ function reportView(id) {
       r.budget.joules +
       ' J · ' +
       r.budget.carbon +
-      (r.protocol === 4 ? ' mg CO₂ · ' : ' mg CO₂e · ') +
+      (r.protocol >= 4 ? ' mg CO₂ · ' : ' mg CO₂e · ') +
       r.budget.latency +
       ' ms</p></details>' +
       '<div class="downloads">' +
       links +
       '</div></article>' +
-      (r.protocol === 4 ? diagnostics(r) : '')
+      (r.protocol >= 4 ? diagnostics(r) : '')
   )
   if ($('applyVersion')) $('applyVersion').onclick = () => switchRouter(r.id, r.id)
   if ($('rollback')) $('rollback').onclick = () => switchRouter('rollback', r.id)
@@ -1139,7 +1139,7 @@ $('newBench').onclick = () =>
       '<label class="field">Question set<select id="suite"><option value="local">Local · 80</option><option value="public" ' +
       (state.publicReady ? '' : 'disabled') +
       '>Public · 900</option></select></label>' +
-      (state.publicReady ? '' : '<p class="note">Run npm run datasets to enable public data.</p>') +
+      (state.publicReady ? '' : '<p class="note">Run python -m ecoagent datasets to enable public data.</p>') +
       field('repeat', 'Test passes', 1, 1, 5) +
       field('seed', 'Shuffle seed', 42, 0, 4294967295) +
       field('factor', 'Grid intensity (g CO₂/kWh)', budget.intensity, 0, 3000) +

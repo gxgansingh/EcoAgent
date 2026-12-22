@@ -7,13 +7,15 @@ EcoAgent serves one trusted user on a single machine. Anyone able to connect loc
 | Prompt handling | Normalizes control characters, removes comments, rejects common role overrides, escapes model control tokens and keeps settings in code | Hidden and visible override tests |
 | Personal information | Masks common contact details, identifiers and key patterns before storing interactive text. The history CSV omits the text | Redaction and CSV tests |
 | Model authority | Only the six fixed strategies and the adaptive selector are valid. Neither model receives tools for shell, file writes or networking | Unsupported policy and file-operation requests |
-| Model and data integrity | Pinned GGUF revisions and hashes, local dataset fingerprints, dependency lockfile and startup verification | Digest failures, dataset checks and npm audit |
+| Model and data integrity | Pinned GGUF revisions and hashes, local dataset fingerprints, pinned Python packages and startup verification | Digest failures, dataset checks and pip check |
 | Router integrity | Training uses labelled examples. Validation compares exact match and then energy. The registry rebuilds from the saved fixed runs before activation | Incorrect training labels and held-out label mutations |
 | Consumption | Per-call input limit of 4,000 tokens, output limit of 512, timeout up to 60 seconds, one retry, 30 submissions per minute and 20 kJ gross energy per interactive server session | Token, latency, burst and session tests |
 | Answer quality | Flags missing evidence, uncertainty, invalid formats and repeated text. Retrieved passages are visible for inspection | Verification and no-match tests |
 | Hidden context | No credentials or private system settings enter the model instruction. Common requests for hidden prompts are refused | Extraction and role-marker tests |
 | Retrieval | Only reviewed local text and Markdown files up to 1 MiB are indexed. Symlinks and suspicious chunks are skipped. Public document search is scoped to the question | Corpus filtering and retrieval checks |
 | Output | Escaped text in the dashboard, a restrictive content policy, parameterized SQLite queries and spreadsheet formula protection | Script markup, SQL text and CSV checks |
+
+FastAPI binds to the loopback interface. The Python runtime launches separate loopback workers for each generation model and the embedding model, with temporary API keys. The public dashboard receives no worker keys. It serves a fixed list of assets and benchmark exports. The CPU package probe uses Windows PDH or Linux powercap. The GPU probe uses the NVIDIA management library.
 
 ## Data lifecycle
 

@@ -1,0 +1,198 @@
+"""Run the local lab and all reproducible experiments from one entry point."""
+
+import argparse
+import os
+import re
+import sys
+import threading
+import time
+import webbrowser
+
+import httpx
+
+from .audit import audit
+from .benchmark import Runtime, benchmark, configure, folder, repeat, reports, stability
+from .data import download_datasets, records, suite
+from .energy import Meter
+from .inference import executable, setup, verify
+from .settings import MODELS, Invalid
+
+
+def dashboard(port, open_browser):
+    import uvicorn
+
+    from .api import create_app
+
+    url = f"http://127.0.0.1:{port}"
+
+    def listening():
+        try:
+            r = httpx.get(url + "/api/state", timeout=0.5, trust_env=False)
+            return r.is_success and "profiles" in r.json()
+        except (httpx.HTTPError, ValueError):
+            return False
+
+    if listening():
+        print("Already running at", url)
+        if open_browser:
+            webbrowser.open(url)
+        return
+    if open_browser:
+
+        def launch():
+            for _ in range(60):
+                if listening():
+                    webbrowser.open(url)
+                    break
+                time.sleep(0.25)
+
+        threading.Thread(target=launch, daemon=True).start()
+    uvicorn.run(
+        create_app(port), host="127.0.0.1", port=port, access_log=False, proxy_headers=False, ws="none"
+    )
+
+
+def sensitivity():
+    for report in reports():
+        opts = report.get("options", {})
+        items = (
+            {
+                r["id"]: r
+                for r in suite(opts.get("suite", "local"), opts.get("size", 300), report["seed"])["test"]
+            }
+            if report["protocol"] >= 4
+            else {}
+        )
+        rows = records(folder(report["id"]) / "GreenAgentBench.jsonl")
+
+        def last_number(r, items=items):
+            matches = re.findall(r"-?\d+(?:\.\d+)?", r["answer"])
+            refs = r.get("references") or items[r["item"]]["answers"]
+            return bool(
+                r["status"] == "completed"
+                and matches
+                and any(
+                    re.fullmatch(r"-?\d+(?:\.\d+)?", s) and float(matches[-1]) == float(s) for s in refs
+                )
+            )
+
+        for summary in report["summary"]:
+            subset = [
+                r for r in rows if r["category"] == "reasoning" and r["policy"] == summary["policy"]
+            ]
+            print(
+                report["id"],
+                summary["policy"],
+                len(subset),
+                "attempts",
+                sum(r["correct"] for r in subset),
+                "exact",
+                sum(map(last_number, subset)),
+                "last number",
+            )
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="python -m ecoagent")
+    commands = parser.add_subparsers(dest="command")
+    serve = commands.add_parser("serve")
+    serve.add_argument("--open", action="store_true")
+    serve.add_argument("--port", type=int, default=int(os.getenv("PORT", "4321")))
+    for name in ("setup", "models", "datasets", "stability", "doctor", "compare", "sensitivity"):
+        commands.add_parser(name)
+    commands.add_parser("audit").add_argument("id", nargs="?")
+    commands.add_parser("repeat").add_argument("--run", required=True)
+    bench = commands.add_parser("bench")
+    bench.add_argument("--resume")
+    bench.add_argument("--suite", choices=["public", "local"], default="local")
+    for key, default in [
+        ("size", 300),
+        ("repeats", 1),
+        ("seed", 42),
+        ("quality", None),
+        ("intensity", None),
+        ("max-output", None),
+    ]:
+        bench.add_argument("--" + key, type=int, default=default)
+    for key in ("no-learning", "no-verifier", "reasoning"):
+        bench.add_argument("--" + key, action="store_true")
+    args = parser.parse_args()
+    cmd = args.command
+    if not cmd or cmd == "serve":
+        return dashboard(
+            getattr(args, "port", int(os.getenv("PORT", "4321"))), getattr(args, "open", False)
+        )
+    if cmd in ("setup", "models"):
+        return setup()
+    if cmd == "datasets":
+        return download_datasets()
+    if cmd == "doctor":
+        print("Python", sys.version.split()[0])
+        with Meter() as meter:
+            with meter.start() as w:
+                time.sleep(0.6)
+            print(w.result, meter.errors)
+        print("Server", executable().name)
+        for model in MODELS.values():
+            verify(model)
+            print("Verified", model["name"])
+        return
+    if cmd == "audit":
+        ids = [args.id] if args.id else [r["id"] for r in reports()]
+        if not ids:
+            raise Invalid("No completed benchmarks.")
+        for run_id in ids:
+            audit(run_id)
+        return
+    if cmd == "sensitivity":
+        return sensitivity()
+
+    def progress(p):
+        if p["current"] % 50 == 0:
+            print(p["phase"], p["current"], "/", p["total"], flush=True)
+
+    if cmd == "bench":
+        if args.resume and len(sys.argv) != 4:
+            raise Invalid("Pass only --resume and a run ID.")
+        b = {
+            k: v
+            for k, v in {
+                "quality": args.quality,
+                "intensity": args.intensity,
+                "maxOutput": args.max_output,
+            }.items()
+            if v is not None
+        }
+        opts = configure(
+            {
+                "suite": args.suite,
+                "size": args.size,
+                "repeats": args.repeats,
+                "seed": args.seed,
+                "verify": not args.no_verifier,
+                "calibrate": not args.no_learning,
+                "reasoning": args.reasoning,
+                "budget": b,
+            }
+        )
+    with Runtime() as rt:
+        rt.start()
+        if cmd == "stability":
+            print(stability(rt))
+            return
+        if cmd == "repeat":
+            print(repeat(rt, args.run)["summary"])
+            return
+        for learn in [False, True] if cmd == "compare" else [None]:
+            options = {"repeats": 3, "calibrate": learn} if cmd == "compare" else opts
+            result = benchmark(rt, options, progress, resume=getattr(args, "resume", None))
+            print("Saved", result["id"], result["router"]["decision"], result["target"])
+            for s in result["summary"]:
+                print(s["policy"], s["accuracy"], s["joules"], "J")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (Invalid, RuntimeError) as e:
+        raise SystemExit(str(e)) from None

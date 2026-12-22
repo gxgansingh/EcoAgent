@@ -1,12 +1,14 @@
-# EcoAgent inference benchmark
+# Archived inference benchmark
 
 **Protocol 4 · 22 December 2026 · Local Windows laptop**
+
+These records predate the Python migration. The current dashboard reads and audits them. New protocol 5 measurements belong to separate experiments.
 
 EcoAgent answered **61 of 180** held-out questions correctly at **22.19 net J per query**. Direct 4B answered 48 correctly at 19.33 J. That is a 7.2 percentage point accuracy gain and a 14.8% increase in energy. The target of at least 30% lower energy with at most two percentage points of accuracy loss was missed.
 
 **Fixed 4B retrieval matched the adaptive accuracy and used 19.38 J per query.** The adaptive policy chose 4B for every prompt, using retrieval on 60. It never used the 0.6B model, compression or a retry in this test. Every additional correct answer relative to direct 4B came from HotpotQA. For this workload, fixed 4B retrieval was the lowest-energy option at the highest observed accuracy. The initial repeatability check exceeded its limit, so the energy differences are exploratory.
 
-[PDF report](../output/pdf/EcoAgent-Benchmark-Report.pdf) · [Dashboard and Pareto plot](benchmark-v4.png) · [Protocol](PROTOCOL.md) · [Raw results and logs](../storage/benchmarks/v4/20261222T171559097Z/) · [Earlier pilot](RESULTS-v3.md)
+[Original measurements and logs](../storage/benchmarks/v4/20261222T171559097Z/) · [Current evaluation method](PROTOCOL.md)
 
 ## Measured policies
 
@@ -59,6 +61,6 @@ A separate repeat study recorded **189 additional calls** across nine questions,
 
 ## Reproduce and audit
 
-Use the [setup instructions](../README.md), then run `npm.cmd run datasets` and `npm.cmd run audit:results`. The audit checks hashes, split membership, repeated trials, token and energy totals, reference scores, validation decisions and the rebuilt summary. Without downloaded data it can still verify the saved measurements and rebuild the table.
+Use the [setup instructions](../README.md), then run `python -m ecoagent datasets` and `python -m ecoagent audit`. The audit checks hashes, split membership, repeated trials, token and energy totals, reference scores, the archived router fingerprint and the rebuilt summary. Without downloaded data it can still verify the saved measurements and rebuild the table.
 
 The [saved run plan](../storage/benchmarks/v4/20261222T171559097Z/plan.json) records device and software versions, hashes, idle readings and the complete probe series. [The report](../storage/benchmarks/v4/20261222T171559097Z/report.json) includes paired intervals, thresholds, router profiles, per-task results and all comparison metrics. The original protocol 3 results use gross energy and a different workload. Keep them separate from this evaluation.

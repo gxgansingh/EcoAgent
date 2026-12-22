@@ -1,0 +1,247 @@
+"""Loopback-only FastAPI application for the existing dashboard."""
+
+import asyncio
+import json
+import logging
+import re
+import threading
+from contextlib import asynccontextmanager, suppress
+
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+
+from .audit import Registry
+from .benchmark import Runtime, benchmark, configure, cpu, csv_text, folder, reports
+from .data import ready, records
+from .lab import History, Lab
+from .settings import LIMITS, MODELS, PROFILES, ROOT, Invalid, Stopped, encode, safe_hit
+
+LOG = logging.getLogger("uvicorn.error")
+WEB = ROOT / "web"
+ASSETS = {"index.html", "app.js", "styles.css", "mark.svg", "manrope.woff2", "plex.woff2"}
+EXPORTS = {
+    "GreenAgentBench.jsonl",
+    "GreenAgentBench.csv",
+    "calibration.jsonl",
+    "matrix.jsonl",
+    "adaptive.jsonl",
+    "report.json",
+    "plan.json",
+    "repeat-sample.json",
+}
+
+
+def error(message, status):
+    return JSONResponse({"error": message}, status_code=status)
+
+
+async def body(req):
+    if not req.headers.get("content-type", "").startswith("application/json"):
+        raise Invalid("Expected JSON.")
+    raw = bytearray()
+    async for part in req.stream():
+        if len(raw) + len(part) > 100000:
+            raise Invalid("Request too large.")
+        raw.extend(part)
+    try:
+        value = json.loads(raw)
+    except (ValueError, RecursionError):
+        raise Invalid("Malformed JSON.") from None
+    if not isinstance(value, dict):
+        raise Invalid("Expected an object.")
+    return value
+
+
+def create_app(port=4321, runtime_factory=Runtime, history_factory=History, registry_factory=Registry):
+    state = {
+        "ready": False,
+        "loading": "Starting local models",
+        "active": None,
+        "cpu": cpu(),
+        "models": MODELS,
+        "defaults": PROFILES["Balanced"],
+        "profiles": PROFILES,
+        "limits": LIMITS,
+        "questions": len(records(ROOT / "data/test.jsonl")),
+        "training": len(records(ROOT / "data/calibration.jsonl")),
+    }
+
+    def loading(message):
+        state["loading"] = message
+        LOG.info(message)
+
+    async def load_runtime():
+        try:
+            await asyncio.to_thread(app.state.rt.start)
+            rt = app.state.rt
+            state.update(
+                ready=True,
+                engine=rt.engine.info,
+                loading=None,
+                idle={key: rt.idle[key] for key in ("cpuW", "gpuW")},
+            )
+        except Exception as exc:
+            LOG.exception("Runtime initialization failed")
+            state.update(ready=False, loading=None, error=str(exc))
+
+    async def clean():
+        while True:
+            await asyncio.sleep(3600)
+            await asyncio.to_thread(app.state.lab.history.clean)
+
+    @asynccontextmanager
+    async def lifespan(app):
+        rt = runtime_factory(loading)
+        app.state.rt = rt
+        state.update(documents=len(rt.corpus), sources=rt.meter.sources)
+        app.state.lab = Lab(history_factory(), registry_factory())
+        app.state.cancel = threading.Event()
+        app.state.job = None
+        initialization = asyncio.create_task(load_runtime())
+        sweeper = asyncio.create_task(clean())
+        try:
+            yield
+        finally:
+            app.state.cancel.set()
+            sweeper.cancel()
+            with suppress(asyncio.CancelledError):
+                await sweeper
+            await initialization
+            if app.state.job:
+                await app.state.job
+            await asyncio.to_thread(rt.close)
+            app.state.lab.history.close()
+
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.middleware("http")
+    async def local(req: Request, call_next):
+        host = req.headers.get("host", "")
+        if (
+            host not in (f"127.0.0.1:{port}", f"localhost:{port}")
+            or req.headers.get("origin", "http://" + host) != "http://" + host
+        ):
+            return error("Local requests only", 403)
+        response = await call_next(req)
+        response.headers.update(
+            {
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+            }
+        )
+        return response
+
+    @app.exception_handler(Invalid)
+    async def invalid(req, exc):
+        return error(str(exc), exc.status)
+
+    @app.get("/api/{name}")
+    async def get(name: str):
+        lab = app.state.lab
+        if name == "state":
+            return state | {
+                "publicReady": ready(),
+                "router": lab.registry.state(),
+                "remaining": lab.session.remaining,
+            }
+        if name == "history":
+            return lab.history.rows(200)
+        if name == "history.csv":
+            return Response(csv_text(lab.history.rows(), False), media_type="text/csv")
+        if name == "reports":
+            return await asyncio.to_thread(reports)
+        if name == "corpus":
+            return [safe_hit(d) for d in app.state.rt.corpus]
+        return error("Not found", 404)
+
+    @app.get("/export/{run_id}/{name}")
+    async def export(run_id: str, name: str):
+        if name not in EXPORTS:
+            return error("Not found", 404)
+        path = folder(run_id) / name
+        if not path.is_file() or path.is_symlink():
+            return error("Not found", 404)
+        return FileResponse(path, filename=name, media_type="application/octet-stream")
+
+    @app.post("/api/{name}")
+    async def post(name: str, request: Request):
+        values = await body(request)
+        lab = app.state.lab
+        if name == "rate":
+            rating = values.get("rating")
+            if (
+                not isinstance(values.get("id"), str)
+                or "rating" not in values
+                or (rating is not None and type(rating) != bool)
+            ):
+                raise Invalid("Invalid rating.")
+            lab.cache.clear()
+            return {"ok": lab.history.rate(values["id"], rating)}
+        if name == "stop":
+            app.state.cancel.set()
+            return {"ok": True}
+        if not state["ready"] or state["active"]:
+            return error(state.get("error", "Inference engine busy. Please wait."), 409)
+        if name == "router":
+            state["active"] = {"job": "router"}
+            try:
+                result = await asyncio.to_thread(lab.registry.switch, values.get("id"))
+                lab.cache.clear()
+                return result
+            finally:
+                state["active"] = None
+        if name not in ("run", "benchmark"):
+            return error("Not found", 404)
+        lab.session.admit()
+        interactive = name == "run"
+        config = lab.prepare(values) if interactive else configure(values)
+        signal = app.state.cancel = threading.Event()
+        state["active"] = {"job": "query" if interactive else "benchmark"}
+        loop = asyncio.get_running_loop()
+        events = asyncio.Queue()
+
+        def emit(kind, data):
+            if kind == "progress":
+                state["active"] = {"job": "benchmark", **data}
+            loop.call_soon_threadsafe(events.put_nowait, encode({"type": kind, "data": data}) + "\n")
+
+        def run():
+            try:
+                if interactive:
+                    emit("result", lab.run(app.state.rt, config, values, signal, emit))
+                else:
+                    emit(
+                        "report",
+                        benchmark(app.state.rt, config, lambda update: emit("progress", update), signal),
+                    )
+            except (Stopped, Invalid) as exc:
+                emit("error", str(exc))
+            except Exception:
+                LOG.exception("Inference job failed")
+                emit("error", "Local inference failed. Check the server and available memory.")
+            finally:
+                state["active"] = None
+                loop.call_soon_threadsafe(events.put_nowait, None)
+
+        async def stream():
+            try:
+                while (item := await events.get()) is not None:
+                    yield item
+            finally:
+                if interactive:
+                    signal.set()
+
+        app.state.job = asyncio.create_task(asyncio.to_thread(run))
+        return StreamingResponse(stream(), media_type="application/x-ndjson")
+
+    @app.get("/{name:path}")
+    async def assets(name: str):
+        name = name or "index.html"
+        if name not in ASSETS and not re.fullmatch(r"icons/[a-z0-9-]+\.svg", name):
+            return error("Not found", 404)
+        if not (WEB / name).is_file():
+            return error("Not found", 404)
+        return FileResponse(WEB / name, media_type="text/javascript" if name == "app.js" else None)
+
+    return app
