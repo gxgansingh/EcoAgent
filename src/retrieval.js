@@ -1,7 +1,8 @@
-import { readFileSync, readdirSync } from 'node:fs'
+import { readFileSync, readdirSync, lstatSync } from 'node:fs'
 import { join } from 'node:path'
 import { root } from './models.js'
 
+import { cleanText, unsafeInstruction } from './guards.js'
 const stop = new Set(
   'a an and any are as at be by can do does did for from how i in is it me my of on or please that the this to was were what where when which who why will with would you your give tell only answer many much'.split(
     ' '
@@ -14,6 +15,8 @@ export function loadCorpus(dir = join(root, 'knowledge')) {
     .filter((name) => /\.(md|txt)$/i.test(name))
     .sort()
     .flatMap((file) => {
+      const stat = lstatSync(join(dir, file))
+      if (!stat.isFile() || stat.size > 1024 * 1024 || unsafeInstruction(file)) return []
       const [heading, ...body] = readFileSync(join(dir, file), 'utf8').trim().split(/\r?\n/)
       const title = heading.startsWith('# ') ? heading.slice(2) : file
       const content = title === file ? [heading, ...body].join('\n') : body.join('\n')
@@ -22,7 +25,8 @@ export function loadCorpus(dir = join(root, 'knowledge')) {
         .split(/\r?\n\s*\r?\n/)
         .filter(Boolean)
         .flatMap((p) => p.match(/[\s\S]{1,1100}(?:\s|$)|[\s\S]{1,1100}/g) || [])
-        .map((text, i) => ({ id: file + '#' + (i + 1), title, text: text.trim() }))
+        .map((text, i) => ({ id: file + '#' + (i + 1), title: cleanText(title), text: cleanText(text) }))
+        .filter((d) => d.text && !unsafeInstruction(d.title + ' ' + d.text))
     })
 }
 
@@ -54,8 +58,15 @@ export function rank(query, docs) {
 }
 
 export function retrieve(query, docs) {
-  const sorted = rank(query, docs)
-  return sorted.filter((d) => d.matches && d.coverage >= 0.5 && d.score >= sorted[0].score * 0.55).slice(0, 2)
+  const sorted = rank(
+    query,
+    docs.filter((d) => !unsafeInstruction((d.title || '') + ' ' + d.text))
+  )
+  return sorted
+    .filter(
+      (d) => d.matches && d.coverage >= (docs[0]?.external ? 0.12 : 0.5) && d.score >= sorted[0].score * 0.55
+    )
+    .slice(0, 2)
 }
 
 export function compress(query, text) {
