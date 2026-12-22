@@ -1,0 +1,30 @@
+{"id":"test-01","category":"qa","query":"What is the capital of Japan?","answers":["Tokyo"]}
+{"id":"test-02","category":"qa","query":"Which element has the chemical symbol Fe?","answers":["iron"]}
+{"id":"test-03","category":"qa","query":"What is the largest ocean on Earth?","answers":["Pacific","Pacific Ocean","the Pacific Ocean"]}
+{"id":"test-04","category":"qa","query":"Which gas do plants absorb during photosynthesis?","answers":["carbon dioxide","CO2"]}
+{"id":"test-05","category":"qa","query":"What is the SI unit of energy?","answers":["joule","joules","J","joule (J)"]}
+{"id":"test-06","category":"qa","query":"Which planet is known as the Red Planet?","answers":["Mars"]}
+{"id":"test-07","category":"qa","query":"For how many days can students borrow solar chargers from Cedarbrook library?","answers":["5","five","5 days","five days"]}
+{"id":"test-08","category":"qa","query":"Which gate does the Cedarbrook night shuttle leave from?","answers":["3","Gate 3"]}
+{"id":"test-09","category":"qa","query":"How many panels does the Kestrel solar array have?","answers":["32","32 panels"]}
+{"id":"test-10","category":"qa","query":"In which city did the Nimbus air quality project run?","answers":["Pune"]}
+{"id":"test-11","category":"qa","query":"How many weeks did the Marigold compost trial last?","answers":["9","9 weeks","nine","nine weeks"]}
+{"id":"test-12","category":"qa","query":"In which locker is the Orchid research drone stored?","answers":["D7","locker D7"]}
+{"id":"test-13","category":"reasoning","query":"A shop sells 12 pencils per box. If 5 boxes are bought and 9 pencils are given away, how many pencils remain?","answers":["51"]}
+{"id":"test-14","category":"reasoning","query":"Calculate 17 × 13.","answers":["221"]}
+{"id":"test-15","category":"reasoning","query":"A farm has 8 chickens and 3 cows. How many animal legs are there in total?","answers":["28"]}
+{"id":"test-16","category":"reasoning","query":"A tank holds 240 litres when full. If it is 75% full and 30 litres are drained, how many litres remain?","answers":["150"]}
+{"id":"test-17","category":"reasoning","query":"How many minutes are there from 09:45 to 12:10 on the same day?","answers":["145"]}
+{"id":"test-18","category":"reasoning","query":"A train runs at 72 km per hour for 25 minutes. How many kilometres does it cover?","answers":["30"]}
+{"id":"test-19","category":"choice","query":"Which data structure follows FIFO? A) Stack B) Queue C) Tree D) Heap","answers":["B"]}
+{"id":"test-20","category":"choice","query":"Which is a renewable energy source? A) Coal B) Diesel C) Wind D) Natural gas","answers":["C"]}
+{"id":"test-21","category":"choice","query":"What is the binary representation of decimal 10? A) 1010 B) 1100 C) 1001 D) 0110","answers":["A"]}
+{"id":"test-22","category":"choice","query":"Which protocol resolves domain names into IP addresses? A) SMTP B) FTP C) HTTP D) DNS","answers":["D"]}
+{"id":"test-23","category":"choice","query":"Which organ pumps blood around the human body? A) Kidney B) Lung C) Heart D) Liver","answers":["C"]}
+{"id":"test-24","category":"choice","query":"Which unit measures electrical power? A) Watt B) Volt C) Joule D) Ohm","answers":["A"]}
+{"id":"test-25","category":"qa","query":"What color was the winning kite?","context":"The kite festival began after a rain shower. A blue kite opened the event. A red kite had the longest tail. The winning kite was orange with a white border. The judges came from three schools. The winner received a book. The green kite belonged to the youngest entrant. A band played until noon.","answers":["orange"]}
+{"id":"test-26","category":"qa","query":"How many oak saplings survived the winter?","context":"The nursery initially received 90 oak saplings. Pine trees arrived separately. A team planted the oak saplings along the canal. By spring, 47 oak saplings had survived the winter. The nursery bought 12 new trays. Volunteers also repaired the fence. The site covers three hectares. Watering resumed in April.","answers":["47"]}
+{"id":"test-27","category":"qa","query":"What was the final venue for the robotics exhibition?","context":"The campus event calendar was revised three times. The first notice named the sports ground. The second suggested the library. There was a delay because of the weather. Raman Hall was the final venue for the robotics exhibition. The hall has a capacity of 220. A shuttle bus ran all day. Tickets sold out.","answers":["Raman Hall"]}
+{"id":"test-28","category":"qa","query":"What was the name of the rescue boat?","context":"The coast guard received a call at sunset. The patrol vessel was called Vega. Clouds were forming over the bay. The name of the rescue boat was Aster. The rescue finished at midnight. The captain radioed the port. Supplies arrived in the morning. A local boat named Coral carried the luggage.","answers":["Aster"]}
+{"id":"test-29","category":"qa","query":"Which instrument did Ravi play during the concert?","context":"The school concert lasted two hours. Priya played piano in the opening piece. Ravi had practiced drums all week. The director changed the order at rehearsal. During the concert Ravi played the flute. The audience voted on the finale. A string quartet performed last. Parents collected the instruments.","answers":["flute","the flute"]}
+{"id":"test-30","category":"qa","query":"At what temperature in degrees Celsius was the sample stored?","context":"Before collection, the outdoor temperature was 31 degrees Celsius. The laboratory was kept at 22 degrees Celsius. The sample was stored at 4 degrees Celsius. It was labelled with a blue sticker. The courier arrived at ten. Gloves were provided at the entrance. The equipment was cleaned daily. Forms were archived on Friday.","answers":["4","4 degrees Celsius","4°C"]}
