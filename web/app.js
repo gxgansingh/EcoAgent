@@ -58,7 +58,7 @@ const samples = [
     'Compression',
     'shrink',
     'Which hall hosted the design showcase?',
-    'The annual design week opened on Monday with a welcome speech. Over 200 students attended the launch event. A local band performed in the courtyard at noon. The design showcase was hosted in Newton Hall. Volunteers gave out reusable water bottles. A workshop on sustainable materials followed. Student groups submitted their portfolios online. The closing debate took place in Bose Hall on Friday.'
+    'The annual design festival opened on Monday. More than 200 visitors attended the launch event. A local band performed in the courtyard at noon. The design showcase was hosted in Harbor Hall. Volunteers gave out reusable water bottles. A workshop on sustainable materials followed. Exhibitors submitted their portfolios online. The closing discussion took place in Summit Hall on Friday.'
   ]
 ]
 let state = {},
@@ -282,7 +282,7 @@ $('corpus').onclick = async () => {
     'Knowledge base',
     '<p>Local retrieval searches ' +
       docs.length +
-      ' passages. The campus and fieldwork records are fictional examples. Add .md or .txt files in the knowledge folder and restart to include your own material.</p>' +
+      ' passages. The included records are fictional examples. Add .md or .txt files in the knowledge folder and restart to include your own material.</p>' +
       [...new Set(docs.map((d) => d.title))]
         .map(
           (t) =>
