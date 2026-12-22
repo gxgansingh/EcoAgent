@@ -1,0 +1,29 @@
+[
+  {
+    "name": "gsm8k",
+    "repo": "openai/gsm8k",
+    "config": "main",
+    "split": "train",
+    "license": "MIT",
+    "sha256": "21beed16171cf867b35b427953e6f6ced55e243989c4656dbfd035928ae8679b",
+    "rows": 300
+  },
+  {
+    "name": "mmlu",
+    "repo": "cais/mmlu",
+    "config": "all",
+    "split": "validation",
+    "license": "MIT",
+    "sha256": "fa1b7f977e1e700d6ec2f3ad3be2e4b8c22257f8fad42752d4357e09b79ec633",
+    "rows": 300
+  },
+  {
+    "name": "hotpotqa",
+    "repo": "hotpotqa/hotpot_qa",
+    "config": "distractor",
+    "split": "train",
+    "license": "CC BY-SA 4.0",
+    "sha256": "423c1c4f0eba1a7901cf8ea88261e6823a11ec1240220e754b9cb3565530b1fa",
+    "rows": 300
+  }
+]
