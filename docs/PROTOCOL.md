@@ -1,84 +1,53 @@
-# Measurement and evaluation protocol
+# EcoAgent evaluation protocol 4
 
-## Research question
+The experiment compares six fixed inference strategies with a live adaptive policy on the same questions. Its target is at least 30% lower mean net energy than the direct large model, with at most two percentage points of exact-match loss. A separate ten-run check flags energy variation at or above 10%. A target can be missed even when an adaptive policy answers more questions correctly.
 
-On a single consumer laptop, how does selecting a route for each prompt change exact-match accuracy and operational energy per submitted query relative to four fixed policies? A second experiment removes calibration while keeping the evaluation order and resource limits the same.
+## Route selection
 
-## Pipeline
-
-```mermaid
-flowchart LR
-    Q[Question and optional passage] --> A[Task analysis]
-    A --> R[Candidate prompts]
-    K[Local documents] -->|BM25| R
-    R --> B[Tokenization and budget checks]
-    B -->|No feasible candidate| X[Reject and log]
-    B -->|Direct or contextual| S[Qwen3 0.6B]
-    B -->|Larger model| L[Qwen3 4B]
-    S --> M[Stop checks and metering]
-    L --> M
-    M --> O[Answer and query log]
-    O -->|Lab feedback or calibration only| P[Task and cost statistics]
-    P --> B
-```
-
-Both quantized Q4_K_M models are loaded together, warmed up and retained in memory. Generation uses a 4,096-token context, greedy decoding, seed 42 and a fresh sequence history for each call. Qwen3 0.6B receives an empty thinking prefix for non-thinking mode. The benchmark asks for concise output. Interactive answers can be longer.
-
-### Strategies
-
-| Policy | Input transformation | Model |
+| Dashboard route | Model | Evidence |
 |---|---|---|
-| Small | Keep the full prompt and any supplied passage | 0.6B |
-| Large | Keep the full prompt and any supplied passage | 4B |
-| Retrieval | Search local passages using Okapi BM25 with k1 1.2 and b 0.75. Include up to two passages covering at least half the unique query terms after stop-word removal. A supplied passage takes precedence | 0.6B |
-| Compression | Split the supplied passage into sentences, deduplicate, rank by BM25, retain the best 35% rounded up with at least two sentences where available, then restore original order | 0.6B |
-| EcoAgent | Evaluate all four candidates. Exclude retrieval without a match and compression without token savings | Selected per query |
+| Small LLM | Qwen3 0.6B | Prompt and any supplied passage |
+| Large LLM | Qwen3 4B Instruct 2507 | Prompt and any supplied passage |
+| Retrieval | 0.6B | Local BM25 search or supplied passage |
+| 4B + RAG | 4B | Same retrieval settings |
+| Compression | 0.6B | Extractive sentence selection after retrieval |
+| 4B + compact RAG | 4B | Same compression rules |
 
-The question is preserved. Compression only applies to separate context. For the fixed retrieval or compression baselines, when the transformation has no effect the 0.6B model still answers. No reference answer is inserted by the evaluation harness. Retrieval questions intentionally have evidence in the local collection. This makes access to evidence part of the treatment being compared.
+Both Q4_K_M models stay resident. Each call starts with a fresh sequence, greedy decoding and a 4,096-token context. The analyzer identifies choice questions, reasoning cues, document needs and input length. It uses tokenizers and lexical search without a preliminary generation. Fixed retrieval calls fall back to the original question if nothing matches. A fixed compression trial can save zero tokens. On questions without documents these strategies can therefore produce equivalent answers.
 
-### Selection and feedback
+The adaptive selector discards candidates above the input or output allowance, over forecast energy, time or CO₂ budgets, or missing required evidence. Compression requires a passage of at least 48 tokens, at least 12 tokens saved and positive mean net savings from paired successful training calls on that model. Search and compression costs in fixed calls are part of those measurements. Adaptive planning also pays for preparing candidates it does not use.
 
-A rule-based analyzer checks choice markers, supplied context, overlap with local documents, mathematical symbols and reasoning verbs. The planner uses actual model tokenizers for input size. For each candidate it computes
+The router chooses the lowest predicted energy among candidates meeting the quality threshold. If all eligible options fall short, it chooses the highest quality forecast and explains the fallback. If no option fits, it rejects the request. The verifier checks uncertainty, empty or repeated text and answer format. A weak completed small-model answer can trigger one 4B retry using the matching strategy. The remaining time, token, energy and carbon allowances cover both attempts. Fixed policies never retry.
 
-```text
-remaining = min(output limit, total token limit − input, context size − input)
-time estimate in ms = 12 + input × prefill coefficient + expected output × decode coefficient
-energy estimate in J = time estimate in ms × assumed W / 1000
-carbon estimate in mg = energy estimate in J × grid factor in g/kWh / 3600
-quality estimate = (4 × task prior + correct outcomes) / (4 + labeled outcomes)
-```
+## Data and scoring
 
-The initial small and large prefill coefficients are 0.14 and 0.55 ms per token. Decode coefficients are 5 and 22 ms per token, with assumed starting powers of 66 and 85 W. These are tunable heuristics. Expected output is capped by the remaining allowance and starts at 2 tokens for choices, 8 for other benchmark responses and 64 or 128 for ordinary or complex lab responses. Measured-to-predicted time and energy ratios are clipped to [0.2, 8] and averaged with four unit-weight prior observations per model. Missing energy never updates the energy estimate.
+The public suite uses 300 accepted questions from each of [GSM8K](https://huggingface.co/datasets/openai/gsm8k), [MMLU](https://huggingface.co/datasets/cais/mmlu) and [HotpotQA](https://huggingface.co/datasets/hotpotqa/hotpot_qa). The source splits are GSM8K train, MMLU all validation and HotpotQA distractor train. The importer reads rows in source order, skips invalid and duplicate prompts and checks the resulting fingerprints against [the manifest](../config/datasets.json). These are convenience samples. The scores do not represent the official benchmark leaderboards. Public questions may have appeared in model training.
 
-A route needs at least one output token and must fit the three predicted physical budgets. Among eligible routes meeting the quality target, the lowest predicted energy wins. If none reaches the target, the best estimated quality among feasible routes wins. If no route is feasible, no generation starts. Quality is a soft target based on the priors in `src/policy.js`. It cannot guarantee answer correctness.
+Each source is shuffled with seed 42 by default and divided into 180 training, 60 validation and 60 held-out items. Combined, the sets have 540, 180 and 180 distinct prompts. HotpotQA retrieval is restricted to the candidate paragraphs attached to each question, truncated at 1,400 characters per document. Supporting-fact annotations and answers stay outside the model input. GSM8K and MMLU have no retrieval corpus. The smaller local suite instead uses ten calibration, thirty development and forty test items with the bundled fictional records.
 
-The generated token count is bounded. The other limits use admission estimates plus elapsed time and hardware checks at token boundaries, throttled to approximately 8 ms. Prefill, one token, OS scheduling and delayed sensors can cause overshoot. The final log includes measured violations. A request stopped at the output cap is marked limited even when the displayed text looks complete. Missing channels permit only lower-bound checks during generation and prevent verification of combined consumption.
+Every question runs under all six fixed policies. A full single pass produces 5,400 fixed records. Adaptive evaluation adds 180 live requests, with any retries included in the same record. Within the fixed stage, a seeded shuffle controls question order and route order for each item. Adaptive inference follows the fixed stage, so drift in system load can affect the comparison. Additional test passes repeat all seven strategies. The optional repeat sample separately interleaves all seven policies on nine held-out questions for three passes.
 
-Lab history updates costs on completed requests and updates quality only when the user supplies feedback. Replacing or removing feedback rebuilds the statistics. The evaluation never reads lab history. Calibration queries are run through each fixed policy, grouped using the same adaptive task analyzer after the timed call, then the profile is frozen for all test passes. Calibration energy is logged separately and excluded from per-test averages.
+The benchmark applies a single-letter grammar to choice questions and a numeric grammar to short-answer arithmetic. The latter restricts reasoning space and can reduce accuracy on multi-step problems. The optional `--reasoning` mode allows working and asks for the final number on its own line. Use the same settings across all compared strategies. Interactive requests have no answer grammar.
 
-## Hardware accounting
+Scoring normalizes Unicode, case, whitespace and terminal punctuation. A valid choice label can be followed by its matching option. Arithmetic permits a standalone numeric final line. Explanatory text, alternate spellings or different number formatting can lose credit. A limited, cancelled or rejected generation receives zero credit. Each dataset and strategy retains its own denominator.
 
-The timed region covers analysis, retrieval where applicable, tokenization, route choice, history reset, generation, stop checks and response detokenization. Model loading, Vulkan initialization, warm-up, corpus file loading, scoring, database writes, export and network round trips are outside the region. Lab streaming has additional output overhead. Only one request runs at once in the server.
+## Training and validation
 
-| Channel | Method | Important limitation |
-|---|---|---|
-| CPU | Windows PDH Energy Meter RAPL_Package0_PKG counter delta in picowatt-hours multiplied by 3.6 × 10⁻⁹ J per pWh. On Linux use the readable package-0 powercap counter in microjoules with range wrap handling | Package-wide, including other processes and integrated components. Do not add core counters again |
-| GPU | NVIDIA NVML instantaneous power, field 186, device zero. Trapezoidal integration of sampled watts over monotonic time, targeting 12 ms intervals plus checks. Fall back to the averaged power API when necessary | Sensor refresh can be slower than polling. Intervals under 100 ms, or under one second for averaged power, are flagged |
-| Combined | CPU J + GPU J when both readings are usable | Excludes external DRAM where separately metered, screen, storage, charging and power supply losses. Includes idle and background work |
-| Carbon | Combined J × grid factor / 3600, in mg CO₂e | The 500 g CO₂e/kWh default is a scenario. No grid service is queried. Embodied emissions are outside scope |
+Correctness is a smoothed binomial estimate for each task type and strategy, with four prior observations and the fixed prior probabilities in [policy.js](../src/policy.js). Limits count as failures. Initial time and energy models depend on model size and input and expected output tokens. Training estimates multiplicative corrections from measured versus predicted costs. Estimates for each task and route shrink toward the model-wide prediction with weight eight. This compact statistical router runs on the CPU.
 
-Hardware references include [Microsoft's Energy Meter Interface](https://learn.microsoft.com/en-us/windows-hardware/drivers/powermeter/energy-meter-interface), [NVIDIA's field identifiers](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlFieldValueEnums.html) and [NVML device queries](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlDeviceQueries.html). The Windows CPU path and instantaneous GPU path were exercised on this laptop. The Linux and fallback paths require separate hardware validation. A sample count counts polls, not independent sensor refreshes.
+Validation replays fixed responses at a range of quality thresholds. The candidate maximizes exact match, breaking ties by lower energy and then proximity to the configured threshold. Approval requires comparable readings and either improved accuracy or equal accuracy with lower energy. The selected profile and threshold are hashed and frozen before live adaptive testing. Training, validation and test roles do not change when test answers arrive. Local ratings never enter benchmark training. The dashboard only activates an approved version on request.
 
-## Benchmark design
+The learning curve varies the number of training questions while keeping the validation set and configured threshold fixed. The threshold curve shown for the held-out set is descriptive. It never tunes the router. The replay comparison includes seeded random selection, the rules and the cheapest measured correct strategy for each question. When all answers fail, the oracle picks the cheapest measured attempt and receives zero credit. The ablations separately remove retrieval, compression, verification and learned routing. Replay rows reuse fixed generations, cannot recreate every partial retry and omit adaptive planning overhead. Only measured policies enter the Pareto frontier.
 
-The built-in data are original, small English examples. The 30-item development split exposed scoring issues in an early pilot. The final 40-item set contains eight general questions, eight fictional knowledge lookups, eight supplied passages, eight arithmetic or reasoning tasks and eight multiple-choice tasks. The 24 general, retrieval and passage items share the QA category. Ten different calibration items are available. Development data never enter the final score.
+## Measurement and uncertainty
 
-Every test question is submitted to all five policies. A seeded shuffle randomizes item order and policy order within each item per pass. The test shuffle restarts at the configured seed after calibration. Protocol 3 fixes the calibration task grouping and uses the same benchmark answer instructions across routes for each question. Earlier pilot logs are excluded from the dashboard and the portable archive.
+- CPU energy comes from the package 0 counter, via Windows RAPL or Linux powercap. NVIDIA energy uses NVML device 0. On systems with multiple GPUs check that this is the inference device.
+- Idle sampling waits 4.5 seconds then records nine windows of roughly 600 ms. The median watts for each channel are saved. The CLI samples before loading weights. The lab uses its startup baseline.
+- GPU power samples are integrated with the trapezoidal rule. For windows of at least one second the cumulative counter is preferred if available and consistent within 25% of the integral, or when the integral is unavailable. Short windows are flagged below 100 ms for instantaneous power and below one second for averaged power.
+- Net energy is the sum of each channel's gross joules less its idle watts multiplied by elapsed seconds. Each channel has a floor of zero. The log flags values below idle. A missing channel leaves combined energy and CO₂ unavailable. A repeated sample records mean and sample standard deviation within each question and route.
+- A single timer covers planning, model calls, verification and retries. Model loading, the idle probe, prior calibration, HTTP transport and database writes are outside the query interval. The figures measure package and GPU activity on a shared device. They exclude losses at the wall socket, the display and embodied emissions.
+- Estimated CO₂ in milligrams is `net joules × intensity / 3,600`. The adjustable default of 675 g CO₂/kWh uses the weighted Indian grid average in [CEA database version 22, Table S](https://cea.nic.in/api/cdm-report-version/view-pdf/en/82). At this factor 360 J corresponds to 67.5 mg CO₂. It is an assumed grid factor, independent of the live power measurement.
+- The Pareto frontier excludes any policy with missing combined energy or rejected items. A point is dominated if another uses no more energy and has at least equal accuracy with a strict improvement in one dimension. Joules per correct answer divide total measured energy by the number correct.
+- The report includes mean and sample standard deviation of energy, latency median and 95th percentile, tokens, route agreement with the oracle and planning time. Paired bootstrap intervals average passes by question before 5,000 seeded question-level draws. They capture variation in question composition and exclude meter calibration uncertainty.
 
-Exact match normalizes Unicode, case, whitespace and final punctuation. Multiple choice permits a letter alone or the letter followed by its matching option. Reasoning accepts a standalone numeric final line. The reference aliases are in the dataset. Other explanations can fail even when factually correct. Limited, cancelled or rejected answers receive zero credit.
-
-Accuracy is correct attempts divided by all attempts. Cost is mean combined joules per attempt. An eligible policy is Pareto-efficient if no other eligible policy has equal or higher accuracy and equal or lower cost with at least one strict improvement. Policies with rejected requests or missing combined readings are excluded. The plotted frontier compares five discrete policies at a single budget setting.
-
-The 95% paired bootstrap intervals use 5,000 seeded draws. For each distinct question, first average its repeated observations for each policy. Resample questions with replacement using the same draws for EcoAgent and each comparator. Report the 2.5th and 97.5th percentiles of the difference in accuracy and the relative reduction in mean energy. These intervals reflect question composition. They do not correct sensor bias, calibration uncertainty or the convenience sampling of tasks.
-
-For a stronger study, freeze a larger externally sourced test set, pre-register scoring rules, compare multiple seeds and power modes, and check aggregate energy against an external meter. Log background processes and idle power separately. Avoid inferring population-level performance from this pilot.
+[Current results](RESULTS.md) · [Reproduction commands](../README.md) · [Archived protocol 3](PROTOCOL-v3.md)
