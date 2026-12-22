@@ -1,0 +1,618 @@
+{
+  "id": "20261217T211337312Z",
+  "protocol": 3,
+  "started": "2026-12-17T21:13:37.312Z",
+  "finished": "2026-12-17T21:15:31.508Z",
+  "seed": 42,
+  "repeats": 3,
+  "budget": {
+    "tokens": 1024,
+    "joules": 250,
+    "carbon": 40,
+    "latency": 5000,
+    "intensity": 500,
+    "quality": 75,
+    "maxOutput": 128
+  },
+  "profile": {
+    "reasoning/large": {
+      "trials": 2,
+      "wins": 1
+    },
+    "large": {
+      "n": 10,
+      "timeRatio": 8.285566924471215,
+      "energyN": 10,
+      "energyRatio": 9.868099425057586
+    },
+    "reasoning/small": {
+      "trials": 2,
+      "wins": 0
+    },
+    "small": {
+      "n": 30,
+      "timeRatio": 20.833222401983466,
+      "energyN": 30,
+      "energyRatio": 33.53555340256452
+    },
+    "reasoning/rag": {
+      "trials": 2,
+      "wins": 0
+    },
+    "reasoning/compress": {
+      "trials": 2,
+      "wins": 0
+    },
+    "knowledge/small": {
+      "trials": 2,
+      "wins": 0
+    },
+    "knowledge/large": {
+      "trials": 2,
+      "wins": 0
+    },
+    "knowledge/compress": {
+      "trials": 2,
+      "wins": 0
+    },
+    "knowledge/rag": {
+      "trials": 2,
+      "wins": 1
+    },
+    "choice/rag": {
+      "trials": 2,
+      "wins": 1
+    },
+    "choice/large": {
+      "trials": 2,
+      "wins": 2
+    },
+    "choice/compress": {
+      "trials": 2,
+      "wins": 1
+    },
+    "choice/small": {
+      "trials": 2,
+      "wins": 1
+    },
+    "document/rag": {
+      "trials": 2,
+      "wins": 1
+    },
+    "document/compress": {
+      "trials": 2,
+      "wins": 2
+    },
+    "document/large": {
+      "trials": 2,
+      "wins": 2
+    },
+    "document/small": {
+      "trials": 2,
+      "wins": 1
+    },
+    "qa/rag": {
+      "trials": 2,
+      "wins": 0
+    },
+    "qa/small": {
+      "trials": 2,
+      "wins": 0
+    },
+    "qa/large": {
+      "trials": 2,
+      "wins": 2
+    },
+    "qa/compress": {
+      "trials": 2,
+      "wins": 0
+    }
+  },
+  "calibrated": true,
+  "hardware": {
+    "cpu": "13th Gen Intel(R) Core(TM) i5-13450HX",
+    "os": "win32 10.0.28000",
+    "node": "v26.13.1",
+    "backend": "vulkan",
+    "devices": [
+      "NVIDIA GeForce RTX 4050 Laptop GPU"
+    ],
+    "layers": {
+      "small": 29,
+      "large": 37
+    },
+    "meters": {
+      "cpu": "Windows RAPL package 0",
+      "gpu": "NVML instantaneous power"
+    }
+  },
+  "models": {
+    "small": {
+      "name": "Qwen3 0.6B",
+      "repo": "unsloth/Qwen3-0.6B-GGUF",
+      "rev": "50968a4468ef4233ed78cd7c3de230dd1d61a56b",
+      "file": "Qwen3-0.6B-Q4_K_M.gguf",
+      "bytes": 396705472,
+      "sha256": "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a"
+    },
+    "large": {
+      "name": "Qwen3 4B Instruct 2507",
+      "repo": "unsloth/Qwen3-4B-Instruct-2507-GGUF",
+      "rev": "a06e946bb6b655725eafa393f4a9745d460374c9",
+      "file": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+      "bytes": 2497281120,
+      "sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597"
+    }
+  },
+  "corpusHash": "da05c3baadd7aef0639ee8041db061c489fa25f5699a7755ace24d3d64c2044d",
+  "testHash": "24b33ce807ab05908273bd50b67b6d1e8862eec32e98e1b84fc9b1bf3b095279",
+  "calibrationHash": "3fea74a93e85d7253a74e18b905d5040e8bef1833764dfba3a920460e46ba24f",
+  "questions": 40,
+  "calibration": 40,
+  "summary": [
+    {
+      "policy": "large",
+      "n": 120,
+      "correct": 60,
+      "accuracy": 0.5,
+      "done": 114,
+      "measured": 120,
+      "joules": 47.376900134364654,
+      "ms": 466.0860766666671,
+      "tokens": 80.925,
+      "carbon": 6.580125018661758,
+      "cpuJ": 12.000990550081285,
+      "gpuJ": 35.37590958428336,
+      "energySD": 64.24520457062124,
+      "p95Ms": 1989.3926999999967,
+      "short": 45,
+      "limited": 6,
+      "rejected": 0,
+      "frontier": false
+    },
+    {
+      "policy": "eco",
+      "n": 120,
+      "correct": 93,
+      "accuracy": 0.775,
+      "done": 114,
+      "measured": 120,
+      "joules": 32.97539491030809,
+      "ms": 321.13737999999915,
+      "tokens": 73.325,
+      "carbon": 4.579915959765009,
+      "cpuJ": 8.279756716470486,
+      "gpuJ": 24.69563819383758,
+      "energySD": 61.22937759086711,
+      "p95Ms": 1996.7142000000167,
+      "short": 84,
+      "limited": 6,
+      "rejected": 0,
+      "frontier": true
+    },
+    {
+      "policy": "small",
+      "n": 120,
+      "correct": 48,
+      "accuracy": 0.4,
+      "done": 120,
+      "measured": 120,
+      "joules": 4.726304582932207,
+      "ms": 44.59794250000098,
+      "tokens": 66.575,
+      "carbon": 0.6564311920739176,
+      "cpuJ": 1.3439093001012226,
+      "gpuJ": 3.382395282830984,
+      "energySD": 5.003029889854399,
+      "p95Ms": 171.35389999998733,
+      "short": 111,
+      "limited": 0,
+      "rejected": 0,
+      "frontier": false
+    },
+    {
+      "policy": "compress",
+      "n": 120,
+      "correct": 51,
+      "accuracy": 0.425,
+      "done": 120,
+      "measured": 120,
+      "joules": 4.743871579282705,
+      "ms": 44.98063833333326,
+      "tokens": 60.375,
+      "carbon": 0.658871052678153,
+      "cpuJ": 1.4067631917297452,
+      "gpuJ": 3.3371083875529584,
+      "energySD": 5.126190326438249,
+      "p95Ms": 175.3119000000006,
+      "short": 111,
+      "limited": 0,
+      "rejected": 0,
+      "frontier": false
+    },
+    {
+      "policy": "rag",
+      "n": 120,
+      "correct": 72,
+      "accuracy": 0.6,
+      "done": 120,
+      "measured": 120,
+      "joules": 4.347325938225621,
+      "ms": 41.071309999998384,
+      "tokens": 69.85,
+      "carbon": 0.6037952691980029,
+      "cpuJ": 1.2820217499310578,
+      "gpuJ": 3.0653041882945615,
+      "energySD": 4.973766551739405,
+      "p95Ms": 169.60529999999562,
+      "short": 111,
+      "limited": 0,
+      "rejected": 0,
+      "frontier": true
+    }
+  ],
+  "byCategory": {
+    "qa": [
+      {
+        "policy": "large",
+        "n": 72,
+        "correct": 33,
+        "accuracy": 0.4583333333333333,
+        "done": 72,
+        "measured": 72,
+        "joules": 28.368248465111876,
+        "ms": 286.1764847222233,
+        "tokens": 72.16666666666667,
+        "carbon": 3.940034509043314,
+        "cpuJ": 7.054544097299287,
+        "gpuJ": 21.313704367812583,
+        "energySD": 40.20537922116097,
+        "p95Ms": 1252.131400000013,
+        "short": 30,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "rag",
+        "n": 72,
+        "correct": 51,
+        "accuracy": 0.7083333333333334,
+        "done": 72,
+        "measured": 72,
+        "joules": 3.1879532919488205,
+        "ms": 30.016840277775877,
+        "tokens": 72.45833333333333,
+        "carbon": 0.4427712905484473,
+        "cpuJ": 0.919266610850981,
+        "gpuJ": 2.2686866810978406,
+        "energySD": 1.1160720337126726,
+        "p95Ms": 47.820999999996275,
+        "short": 72,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": true
+      },
+      {
+        "policy": "compress",
+        "n": 72,
+        "correct": 30,
+        "accuracy": 0.4166666666666667,
+        "done": 72,
+        "measured": 72,
+        "joules": 3.8105743938619048,
+        "ms": 36.41880833333582,
+        "tokens": 56.666666666666664,
+        "carbon": 0.5292464435919314,
+        "cpuJ": 1.1029376114456682,
+        "gpuJ": 2.7076367824162366,
+        "energySD": 1.7294178815397818,
+        "p95Ms": 68.10719999999856,
+        "short": 72,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "small",
+        "n": 72,
+        "correct": 27,
+        "accuracy": 0.375,
+        "done": 72,
+        "measured": 72,
+        "joules": 3.823581261531573,
+        "ms": 36.400827777779945,
+        "tokens": 67,
+        "carbon": 0.5310529529904964,
+        "cpuJ": 1.0838895140008793,
+        "gpuJ": 2.739691747530694,
+        "energySD": 1.6663905191243011,
+        "p95Ms": 68.21480000001611,
+        "short": 72,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "eco",
+        "n": 72,
+        "correct": 66,
+        "accuracy": 0.9166666666666666,
+        "done": 72,
+        "measured": 72,
+        "joules": 4.670998159292131,
+        "ms": 45.670762499997686,
+        "tokens": 59.5,
+        "carbon": 0.6487497443461296,
+        "cpuJ": 1.3285223886026263,
+        "gpuJ": 3.3424757706895063,
+        "energySD": 3.786875072415183,
+        "p95Ms": 86.66709999999148,
+        "short": 69,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": true
+      }
+    ],
+    "reasoning": [
+      {
+        "policy": "compress",
+        "n": 24,
+        "correct": 0,
+        "accuracy": 0,
+        "done": 24,
+        "measured": 24,
+        "joules": 10.09685658371872,
+        "ms": 94.82609999999538,
+        "tokens": 74,
+        "carbon": 1.4023411921831554,
+        "cpuJ": 3.085301208006664,
+        "gpuJ": 7.011555375712057,
+        "energySD": 9.314738491105253,
+        "p95Ms": 234.39139999999315,
+        "short": 15,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "eco",
+        "n": 24,
+        "correct": 3,
+        "accuracy": 0.125,
+        "done": 18,
+        "measured": 24,
+        "joules": 142.4859159538544,
+        "ms": 1387.1251375000018,
+        "tokens": 134,
+        "carbon": 19.789710549146445,
+        "cpuJ": 35.12844870825211,
+        "gpuJ": 107.35746724560231,
+        "energySD": 60.77551492810879,
+        "p95Ms": 2041.5305999999982,
+        "short": 0,
+        "limited": 6,
+        "rejected": 0,
+        "frontier": true
+      },
+      {
+        "policy": "small",
+        "n": 24,
+        "correct": 0,
+        "accuracy": 0,
+        "done": 24,
+        "measured": 24,
+        "joules": 9.990813435884974,
+        "ms": 93.30523749999945,
+        "tokens": 74,
+        "carbon": 1.3876129772062467,
+        "cpuJ": 2.8287936665995708,
+        "gpuJ": 7.162019769285405,
+        "energySD": 9.058979208948596,
+        "p95Ms": 231.10399999999208,
+        "short": 15,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "rag",
+        "n": 24,
+        "correct": 0,
+        "accuracy": 0,
+        "done": 24,
+        "measured": 24,
+        "joules": 9.98753346862757,
+        "ms": 94.72913749999861,
+        "tokens": 74,
+        "carbon": 1.3871574261982735,
+        "cpuJ": 3.002735166902615,
+        "gpuJ": 6.984798301724954,
+        "energySD": 9.015295913854617,
+        "p95Ms": 234.0105999999796,
+        "short": 15,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": true
+      },
+      {
+        "policy": "large",
+        "n": 24,
+        "correct": 3,
+        "accuracy": 0.125,
+        "done": 18,
+        "measured": 24,
+        "joules": 143.42864988794017,
+        "ms": 1391.1032416666658,
+        "tokens": 134,
+        "carbon": 19.920645817769465,
+        "cpuJ": 36.57892195860283,
+        "gpuJ": 106.84972792933736,
+        "energySD": 63.33581568789214,
+        "p95Ms": 2064.201700000005,
+        "short": 0,
+        "limited": 6,
+        "rejected": 0,
+        "frontier": false
+      }
+    ],
+    "choice": [
+      {
+        "policy": "large",
+        "n": 24,
+        "correct": 24,
+        "accuracy": 1,
+        "done": 24,
+        "measured": 24,
+        "joules": 8.351105388547444,
+        "ms": 80.79768749999978,
+        "tokens": 54.125,
+        "carbon": 1.1598757484093674,
+        "cpuJ": 2.2623984999057334,
+        "gpuJ": 6.088706888641712,
+        "energySD": 2.4957988817336862,
+        "p95Ms": 103.05369999998948,
+        "short": 15,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": true
+      },
+      {
+        "policy": "eco",
+        "n": 24,
+        "correct": 24,
+        "accuracy": 1,
+        "done": 24,
+        "measured": 24,
+        "joules": 8.378064119809526,
+        "ms": 81.54947500000101,
+        "tokens": 54.125,
+        "carbon": 1.1636200166402118,
+        "cpuJ": 2.2847677082924442,
+        "gpuJ": 6.093296411517081,
+        "energySD": 2.457927002628485,
+        "p95Ms": 105.20389999999315,
+        "short": 15,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "small",
+        "n": 24,
+        "correct": 21,
+        "accuracy": 0.875,
+        "done": 24,
+        "measured": 24,
+        "joules": 2.1699656941813443,
+        "ms": 20.481991666665635,
+        "tokens": 57.875,
+        "carbon": 0.30138412419185334,
+        "cpuJ": 0.6390842919039036,
+        "gpuJ": 1.5308814022774406,
+        "energySD": 0.7598851652797,
+        "p95Ms": 34.37729999999283,
+        "short": 24,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": true
+      },
+      {
+        "policy": "compress",
+        "n": 24,
+        "correct": 21,
+        "accuracy": 0.875,
+        "done": 24,
+        "measured": 24,
+        "joules": 2.190778131109083,
+        "ms": 20.82066666666348,
+        "tokens": 57.875,
+        "carbon": 0.3042747404318173,
+        "cpuJ": 0.6397019163050572,
+        "gpuJ": 1.5510762148040265,
+        "energySD": 0.7303253680549153,
+        "p95Ms": 33.266199999983655,
+        "short": 24,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "rag",
+        "n": 24,
+        "correct": 21,
+        "accuracy": 0.875,
+        "done": 24,
+        "measured": 24,
+        "joules": 2.185236346654061,
+        "ms": 20.576891666665688,
+        "tokens": 57.875,
+        "carbon": 0.3035050481463975,
+        "cpuJ": 0.6495737501997306,
+        "gpuJ": 1.535662596454331,
+        "energySD": 0.7698457757680502,
+        "p95Ms": 33.895000000004075,
+        "short": 24,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": false
+      }
+    ]
+  },
+  "routes": {
+    "large": 72,
+    "compress": 24,
+    "rag": 24
+  },
+  "sampleCount": 600,
+  "paired": {
+    "small": {
+      "items": 40,
+      "draws": 5000,
+      "deltaAccuracyPP95": [
+        22.5,
+        52.5
+      ],
+      "energySavingsPct95": [
+        -1087.653918281746,
+        -256.117636769347
+      ]
+    },
+    "large": {
+      "items": 40,
+      "draws": 5000,
+      "deltaAccuracyPP95": [
+        15,
+        42.5
+      ],
+      "energySavingsPct95": [
+        11.435059972447725,
+        55.51439333854916
+      ]
+    },
+    "rag": {
+      "items": 40,
+      "draws": 5000,
+      "deltaAccuracyPP95": [
+        7.5,
+        30
+      ],
+      "energySavingsPct95": [
+        -1194.3016916476336,
+        -295.3056275642877
+      ]
+    },
+    "compress": {
+      "items": 40,
+      "draws": 5000,
+      "deltaAccuracyPP95": [
+        20,
+        50
+      ],
+      "energySavingsPct95": [
+        -1083.7439316499915,
+        -255.12591721304196
+      ]
+    }
+  }
+}
