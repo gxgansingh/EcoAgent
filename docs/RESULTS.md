@@ -1,60 +1,64 @@
-# EcoAgent experiment report
+# EcoAgent inference benchmark
 
-**18 December 2026 · Protocol 3 · Local laptop pilot**
+**Protocol 4 · 22 December 2026 · Local Windows laptop**
 
-On 40 test questions, calibrated EcoAgent scored **77.5% exact match** at **32.98 J per query**. The fixed 4B model scored **50.0%** at **47.38 J**. EcoAgent used **30.4% less measured CPU-plus-GPU energy** per scored query. Fixed retrieval reached **60%** at **4.35 J**. The choice between retrieval and adaptive routing depends on how much accuracy the application needs.
+EcoAgent answered **61 of 180** held-out questions correctly at **22.19 net J per query**. Direct 4B answered 48 correctly at 19.33 J. That is a 7.2 percentage point accuracy gain and a 14.8% increase in energy. The target of at least 30% lower energy with at most two percentage points of accuracy loss was missed.
 
-These are results for the included English questions, weights, prompts, scorer and laptop. They cannot establish that a router saves the same amount on other workloads. The 30.4% figure excludes calibration. Spreading the full 393.36 J calibration cost over just the 120 adaptive attempts increases their cost to 36.25 J each and reduces savings against the fixed 4B model to **23.5%**. Both comparisons exclude cold start.
+**Fixed 4B retrieval matched the adaptive accuracy and used 19.38 J per query.** The adaptive policy chose 4B for every prompt, using retrieval on 60. It never used the 0.6B model, compression or a retry in this test. Every additional correct answer relative to direct 4B came from HotpotQA. For this workload, fixed 4B retrieval was the lowest-energy option at the highest observed accuracy. The initial repeatability check exceeded its limit, so the energy differences are exploratory.
 
-![Measured Pareto comparison](benchmarks.png)
+[PDF report](../output/pdf/EcoAgent-Benchmark-Report.pdf) · [Dashboard and Pareto plot](benchmark-v4.png) · [Protocol](PROTOCOL.md) · [Raw results and logs](../storage/benchmarks/v4/20261222T171559097Z/) · [Earlier pilot](RESULTS-v3.md)
 
-## Experiment design
+## Measured policies
 
-Both runs used the same 40 questions, three shuffled passes, five policies and seed 42. Each experiment produced 600 test records. Each policy answered 120 prompts drawn from 40 distinct items. The calibrated run included 40 additional training calls over ten different questions. Only those calibration results trained its profile. Both experiments ran on the same Intel Core i5-13450HX and NVIDIA GeForce RTX 4050 Laptop GPU, using Vulkan and the two Q4_K_M Qwen3 models.
+All seven policies saw the same 180 questions, 60 per dataset. Net energy excludes idle power. The energy standard deviation describes differences across questions.
 
-The total token limit was 1,024 including the prompt, with an output cap of 128. Predicted consumption had to fit 250 J, 40 mg CO₂e and 5,000 ms. The soft quality target was 75%. The carbon values assume 500 g CO₂e/kWh. This factor is illustrative and does not represent a verified local grid reading.
+| Policy | Correct | Exact match | Net J ± SD | J / correct | CO₂ mg | Median / p95 ms | Mean tokens | Pareto |
+|---|---:|---:|---:|---:|---:|---:|---:|:---:|
+| EcoAgent | 61 | 33.9% | 22.19 ± 17.13 | 65.48 | 4.16 | 188 / 622 | 146.2 | No |
+| 0.6B direct | 27 | 15.0% | 6.23 ± 5.18 | 41.52 | 1.17 | 63 / 171 | 88.3 | No |
+| 4B direct | 48 | 26.7% | 19.33 ± 14.72 | 72.48 | 3.62 | 194 / 592 | 87.1 | No |
+| 0.6B with RAG | 32 | 17.8% | 6.22 ± 4.30 | 35.00 | 1.17 | 64 / 191 | 148.0 | Yes |
+| 4B with RAG | 61 | 33.9% | 19.38 ± 15.93 | 57.18 | 3.63 | 197 / 609 | 146.2 | Yes |
+| 0.6B with compact RAG | 31 | 17.2% | 6.01 ± 4.72 | 34.92 | 1.13 | 58 / 183 | 118.7 | Yes |
+| 4B with compact RAG | 56 | 31.1% | 19.17 ± 15.24 | 61.60 | 3.59 | 188 / 636 | 117.4 | Yes |
 
-## Main comparison with calibration
+## Dataset breakdown
 
-| Policy | Correct | Exact match | CPU J | GPU J | Combined J | CO₂e mg | Latency ms | Tokens |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| EcoAgent | 93/120 | 77.5% | 8.28 | 24.70 | 32.98 | 4.58 | 321.1 | 73.3 |
-| Retrieval + 0.6B | 72/120 | 60.0% | 1.28 | 3.07 | 4.35 | 0.60 | 41.1 | 69.9 |
-| Fixed 4B | 60/120 | 50.0% | 12.00 | 35.38 | 47.38 | 6.58 | 466.1 | 80.9 |
-| Compression + 0.6B | 51/120 | 42.5% | 1.41 | 3.34 | 4.74 | 0.66 | 45.0 | 60.4 |
-| Fixed 0.6B | 48/120 | 40.0% | 1.34 | 3.38 | 4.73 | 0.66 | 44.6 | 66.6 |
+Each cell gives the number correct out of 60 followed by mean net joules. The 24-token short-answer protocol forced a numeric response on arithmetic. No policy solved a held-out GSM8K problem under this restriction. This limits what the experiment says about reasoning. The optional longer reasoning mode is outside this result.
 
-Energy, latency, carbon and token columns are arithmetic means per submitted question. Totals use unrounded values. The nondominated policies are **retrieval** and **EcoAgent**. Relative to retrieval, EcoAgent gained 17.5 percentage points for approximately 7.6 times the energy per query. Compression reduced the adaptive input by 31.4 tokens on average on the 24 attempts where it ran. The fixed compression policy saw no separate passage on 96 of its 120 attempts.
+| Dataset | EcoAgent | 0.6B | 4B | 0.6B RAG | 4B RAG | 0.6B compact | 4B compact |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| GSM8K | 0 / 27.52 | 0 / 9.12 | 0 / 23.94 | 0 / 8.75 | 0 / 23.58 | 0 / 8.82 | 0 / 22.88 |
+| MMLU | 41 / 7.66 | 18 / 3.19 | 41 / 6.65 | 18 / 3.31 | 41 / 6.34 | 18 / 3.01 | 41 / 6.67 |
+| HotpotQA | 20 / 31.39 | 9 / 6.38 | 7 / 27.39 | 14 / 6.61 | 20 / 28.21 | 13 / 6.21 | 15 / 27.95 |
 
-Against the fixed 4B baseline, a paired bootstrap over 40 distinct questions gave 95% intervals of **15 to 42.5 percentage points** for the exact-match improvement and **11.4% to 55.5%** for energy savings. This calculation captures variation in the mix of sampled questions. It cannot account for systematic sensor lag or dataset selection.
+## Fitting and replay
 
-## What calibration changed
+The 540 training and 180 validation items produced 4,320 measurements at a total net cost of 49.80 kJ. These costs are separate from the held-out comparison. On validation, the candidate improved exact match from 19.4% to 39.4% at the selected 75% threshold. Mean energy in that replay rose from 9.36 to 16.93 J. The quality-first validation rule accepted the candidate. It does not guarantee savings.
 
-| Adaptive policy | Direct 0.6B | Direct 4B | Retrieval | Compression | Exact match | J/query |
-|---|---:|---:|---:|---:|---:|---:|
-| Prior estimates only | 48 | 24 | 24 | 24 | 65.0% | 30.38 |
-| After calibration | 0 | 72 | 24 | 24 | 77.5% | 32.98 |
+The replays below reuse held-out fixed calls. They omit live planning overhead and may differ from a live execution. The dashboard plots the threshold sweep and learning curve and the JSON report retains every point.
 
-Calibration raised quality by 12.5 percentage points and raised mean test energy by 2.60 J. It shifted direct queries to the 4B model. The smaller model still handled retrieval and compression. The two experiments ran sequentially, so clock speed, temperature and background workload can contribute to energy differences.
+| Replay | Exact match | Net J / query |
+|---|---:|---:|
+| Full routing policy | 33.9% | 19.60 |
+| Without retrieval | 27.8% | 12.32 |
+| Without compression | 33.9% | 19.60 |
+| Without verification | 33.9% | 19.60 |
+| Without learning | 17.2% | 10.81 |
+| Rules | 17.2% | 10.81 |
+| Seeded random | 20.6% | 14.06 |
+| Cheapest correct oracle | 40.0% | 5.40 |
 
-## Error analysis
+## Reliability
 
-| Task | EcoAgent | Fixed 4B | Retrieval |
-|---|---:|---:|---:|
-| QA including local facts and supplied documents | 66/72 | 33/72 | 51/72 |
-| Multiple choice | 24/24 | 24/24 | 21/24 |
-| Reasoning | 3/24 | 3/24 | 0/24 |
+Mean adaptive planning time was 1.34 ms. Mean gross energy was 25.53 J. Of 180 adaptive requests, 44 had short measurement windows, 36 reached a limit and none were rejected. The paired 95% bootstrap interval for the accuracy difference versus direct 4B was +3.3 to +11.7 percentage points. Energy use was 5.7% to 24.9% higher over the corresponding interval. These intervals exclude hardware measurement error.
 
-The QA advantage includes privileged access to evidence for eight fictional knowledge questions. A direct model cannot reliably know those facts. Model size alone does not explain the difference. The scorer also penalizes responses that contain extra prose. For example, test-17 produced the correct multiplication expression ending in 448, while the scorer accepted a bare numeric result. In test-34 the compressed route gave Agra instead of Jaipur.
+Idle readings were 10.14 W for the CPU package and 2.48 W for the GPU. The initial ten-run coefficient of variation was **14.7%**, above the 10% limit. The main adaptive phase resumed from the fixed-policy checkpoint after reloading both models and used the original idle readings. Device load, clock changes, short samples and grouping adaptive calls after fixed calls can all affect energy. No external wall meter was available. The reported CO₂ values use a configurable 675 g CO₂/kWh grid assumption.
 
-An exploratory check in `node scripts/sensitivity.js` compared the last number in each completed reasoning response with the answer. The matching count was 18/24 for EcoAgent and the 4B model and 12/24 for each of the three small-model baselines. This permissive check can accept accidental matches. The primary results above retain the original exact-match labels.
+A separate repeat study recorded **189 additional calls** across nine questions, seven policies and three passes. The second ten-run probe had 6.2% variation. Across the 63 repeated question-policy combinations, median variation was 21.0%, and 50 exceeded 10%. The 6.2% probe therefore does not establish stability on short queries. [Inspect the three-pass sample](../storage/benchmarks/v4/20261222T171559097Z/repeat-sample.json).
 
-Both EcoAgent and the 4B baseline hit the 128-token output cap six times, on test-23 and test-24 across three passes. They received zero credit on those attempts. All 600 calibrated test rows had usable readings from both channels. No scored request exceeded its total token, latency, energy or carbon allowance in that experiment. Short windows affected **84/120** adaptive attempts and **111/120** retrieval attempts. Their sampled GPU energy is especially sensitive to sensor refresh timing. The CPU and GPU meters also include unrelated activity.
+## Reproduce and audit
 
-## Evidence and replication
+Use the [setup instructions](../README.md), then run `npm.cmd run datasets` and `npm.cmd run audit:results`. The audit checks hashes, split membership, repeated trials, token and energy totals, reference scores, validation decisions and the rebuilt summary. Without downloaded data it can still verify the saved measurements and rebuild the table.
 
-- [Calibrated report](../storage/benchmarks/v3/20261217T211337312Z/report.json) · [CSV](../storage/benchmarks/v3/20261217T211337312Z/GreenAgentBench.csv) · [Full query log](../storage/benchmarks/v3/20261217T211337312Z/GreenAgentBench.jsonl) · [Calibration log](../storage/benchmarks/v3/20261217T211337312Z/calibration.jsonl)
-- [Uncalibrated report](../storage/benchmarks/v3/20261217T211148659Z/report.json) · [CSV](../storage/benchmarks/v3/20261217T211148659Z/GreenAgentBench.csv) · [Full query log](../storage/benchmarks/v3/20261217T211148659Z/GreenAgentBench.jsonl)
-- [Method and limitations](PROTOCOL.md) · [Setup and reproduction](../README.md)
-
-To confirm that the summaries follow from the logs, run `npm.cmd run audit:results`. To generate a new pair of experiments on the running server, run `npm.cmd run compare`. Preserve the original experiment IDs when comparing new results.
+The [saved run plan](../storage/benchmarks/v4/20261222T171559097Z/plan.json) records device and software versions, hashes, idle readings and the complete probe series. [The report](../storage/benchmarks/v4/20261222T171559097Z/report.json) includes paired intervals, thresholds, router profiles, per-task results and all comparison metrics. The original protocol 3 results use gross energy and a different workload. Keep them separate from this evaluation.
