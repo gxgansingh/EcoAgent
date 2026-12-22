@@ -1,5 +1,5 @@
-import { getLlama } from 'node-llama-cpp'
-import { models, modelPath, installed } from './models.js'
+import { getLlama, LlamaGrammarEvaluationState } from 'node-llama-cpp'
+import { models, modelPath, verify } from './models.js'
 
 export const contextSize = 4096
 
@@ -15,10 +15,14 @@ async function runtime() {
 }
 
 export async function loadEngine(onProgress = () => {}, keys = Object.keys(models)) {
-  for (const key of keys)
-    if (!installed(models[key])) throw Error('Run npm run models to download and verify ' + models[key].name)
+  onProgress('Verifying model checksums')
+  for (const key of keys) await verify(models[key])
   const llama = await runtime()
   const info = { backend: llama.gpu || 'CPU', devices: await llama.getGpuDeviceNames(), layers: {} }
+  const formats = {
+    number: await llama.createGrammar({ grammar: 'root ::= "-"? [0-9]+ ("." [0-9]+)?' }),
+    choice: await llama.createGrammar({ grammar: 'root ::= [ABCD]' })
+  }
   const pool = {}
   for (const key of keys) {
     onProgress('Loading ' + models[key].name)
@@ -32,13 +36,20 @@ export async function loadEngine(onProgress = () => {}, keys = Object.keys(model
     tokenize(key, text) {
       return pool[key].model.tokenize(text, true)
     },
-    async generate(key, tokens, maxOutput, stop, onText) {
+    async generate(key, tokens, maxOutput, stop, onText, format) {
       const { model, seq } = pool[key]
       await seq.clearHistory()
+      const grammarEvaluationState = format
+        ? new LlamaGrammarEvaluationState({ model, grammar: formats[format] })
+        : undefined
       const output = []
       let reason = stop()
       if (!reason) {
-        for await (const token of seq.evaluate(tokens, { temperature: 0, seed: 42 })) {
+        for await (const token of seq.evaluate(tokens, {
+          temperature: 0,
+          seed: 42,
+          grammarEvaluationState
+        })) {
           if (model.isEogToken(token)) break
           output.push(token)
           if (onText && (output.length === 1 || output.length % 5 === 0)) onText(model.detokenize(output))
