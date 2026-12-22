@@ -55,7 +55,27 @@ def check(browser, url):
     page.click('nav a[href="#benchmarks"]')
     page.wait_for_selector("#report .plot")
     assert "Uncertainty versus the large model" in page.inner_text("#report")
+    latest = page.request.get(url + "/api/reports").json()[0]
+    assert page.input_value("#choose") == latest["id"]
+    if latest.get("options", {}).get("suite") == "public":
+        scope = page.inner_text(".report-head")
+        assert f"{latest['questions']} held out" in scope
+        assert f"{latest['options']['size'] * len(latest['byDataset'])} questions" in scope
+        assert "Correct answers on held-out questions" in page.inner_text("#report")
+    if latest.get("repeatStats", {}).get("pairs"):
+        assert "Separate repeat study" in page.inner_text("#report")
+    if latest.get("target", {}).get("met") is not None and "large" in latest.get("paired", {}):
+        outcome = "met" if latest["target"]["met"] else "missed"
+        assert f"Energy target {outcome}" in page.inner_text("#report")
+    for name in latest.get("pdfs", []):
+        link = page.locator(f'.report-pdfs a[href$="/{name}"]').get_attribute("href")
+        response = page.request.get(url + link)
+        assert response.ok and response.body().startswith(b"%PDF-")
     snapshot("comparison")
+    if folder := os.getenv("ECO_SCREENSHOTS"):
+        page.locator("#report .comparison").first.screenshot(
+            path=str(Path(folder) / "highlights.png"), animations="disabled"
+        )
     responsive()
     if page.locator("#choose option").count() > 1:
         page.select_option("#choose", index=1)
