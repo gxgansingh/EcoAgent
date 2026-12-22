@@ -1,0 +1,2091 @@
+{
+  "id": "20261222T171559097Z",
+  "protocol": 4,
+  "formats": true,
+  "started": "2026-12-22T17:15:59.097Z",
+  "options": {
+    "suite": "public",
+    "size": 300,
+    "repeats": 1,
+    "seed": 42,
+    "calibrate": true,
+    "verify": true,
+    "budget": {
+      "tokens": 1024,
+      "joules": 250,
+      "carbon": 40,
+      "latency": 5000,
+      "quality": 75,
+      "maxOutput": 24,
+      "intensity": 675
+    }
+  },
+  "hardware": {
+    "cpu": "13th Gen Intel(R) Core(TM) i5-13450HX",
+    "os": "win32 10.0.28000",
+    "node": "v26.13.1",
+    "backend": "vulkan",
+    "devices": [
+      "NVIDIA GeForce RTX 4050 Laptop GPU"
+    ],
+    "layers": {
+      "small": 29,
+      "large": 37
+    },
+    "meters": {
+      "cpu": "Windows RAPL package 0",
+      "gpu": "NVML instantaneous power"
+    }
+  },
+  "models": {
+    "small": {
+      "name": "Qwen3 0.6B",
+      "repo": "unsloth/Qwen3-0.6B-GGUF",
+      "rev": "50968a4468ef4233ed78cd7c3de230dd1d61a56b",
+      "file": "Qwen3-0.6B-Q4_K_M.gguf",
+      "bytes": 396705472,
+      "sha256": "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a"
+    },
+    "large": {
+      "name": "Qwen3 4B Instruct 2507",
+      "repo": "unsloth/Qwen3-4B-Instruct-2507-GGUF",
+      "rev": "a06e946bb6b655725eafa393f4a9745d460374c9",
+      "file": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+      "bytes": 2497281120,
+      "sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597"
+    }
+  },
+  "idle": {
+    "cpuW": 10.13873251848903,
+    "gpuW": 2.4771889541642764,
+    "samples": [
+      {
+        "ms": 605.9180999999999,
+        "gpuMethod": "NVML instantaneous power",
+        "integralJ": 1.5409146254999997,
+        "counterJ": 9.113000000004831,
+        "cpuJ": 6.617706998396898,
+        "gpuJ": 1.5409146254999997,
+        "gpuSamples": 39,
+        "shortWindow": false,
+        "joules": 8.158621623896897,
+        "sources": {
+          "cpu": "Windows RAPL package 0",
+          "gpu": "NVML instantaneous power"
+        }
+      },
+      {
+        "ms": 610.7550000000001,
+        "gpuMethod": "NVML instantaneous power",
+        "integralJ": 1.4786156744500012,
+        "counterJ": 2.6480000000010477,
+        "cpuJ": 5.818363001992111,
+        "gpuJ": 1.4786156744500012,
+        "gpuSamples": 39,
+        "shortWindow": false,
+        "joules": 7.296978676442112,
+        "sources": {
+          "cpu": "Windows RAPL package 0",
+          "gpu": "NVML instantaneous power"
+        }
+      },
+      {
+        "ms": 606.4222,
+        "gpuMethod": "NVML instantaneous power",
+        "integralJ": 1.5022223753999997,
+        "counterJ": 8.491000000001804,
+        "cpuJ": 5.64097499998752,
+        "gpuJ": 1.5022223753999997,
+        "gpuSamples": 39,
+        "shortWindow": false,
+        "joules": 7.14319737538752,
+        "sources": {
+          "cpu": "Windows RAPL package 0",
+          "gpu": "NVML instantaneous power"
+        }
+      },
+      {
+        "ms": 604.7031999999999,
+        "gpuMethod": "NVML instantaneous power",
+        "integralJ": 1.5312380441000004,
+        "counterJ": 8.23399999999674,
+        "cpuJ": 6.75696999959473,
+        "gpuJ": 1.5312380441000004,
+        "gpuSamples": 39,
+        "shortWindow": false,
+        "joules": 8.28820804369473,
+        "sources": {
+          "cpu": "Windows RAPL package 0",
+          "gpu": "NVML instantaneous power"
+        }
+      },
+      {
+        "ms": 606.0623999999989,
+        "gpuMethod": "NVML instantaneous power",
+        "integralJ": 1.5302201555999995,
+        "counterJ": 17.118000000002212,
+        "cpuJ": 8.773508001599112,
+        "gpuJ": 1.5302201555999995,
+        "gpuSamples": 43,
+        "shortWindow": false,
+        "joules": 10.30372815719911,
+        "sources": {
+          "cpu": "Windows RAPL package 0",
+          "gpu": "NVML instantaneous power"
+        }
+      },
+      {
+        "ms": 610.4552999999996,
+        "gpuMethod": "NVML instantaneous power",
+        "integralJ": 1.6016513940499983,
+        "counterJ": 11.81300000000192,
+        "cpuJ": 6.189243001193972,
+        "gpuJ": 1.6016513940499983,
+        "gpuSamples": 38,
+        "shortWindow": false,
+        "joules": 7.790894395243971,
+        "sources": {
+          "cpu": "Windows RAPL package 0",
+          "gpu": "NVML instantaneous power"
+        }
+      },
+      {
+        "ms": 615.6370000000006,
+        "gpuMethod": "NVML instantaneous power",
+        "integralJ": 1.4865413085000032,
+        "counterJ": 8.586999999999534,
+        "cpuJ": 5.395145000409684,
+        "gpuJ": 1.4865413085000032,
+        "gpuSamples": 40,
+        "shortWindow": false,
+        "joules": 6.881686308909687,
+        "sources": {
+          "cpu": "Windows RAPL package 0",
+          "gpu": "NVML instantaneous power"
+        }
+      },
+      {
+        "ms": 612.891599999999,
+        "gpuMethod": "NVML instantaneous power",
+        "integralJ": 1.476523981749997,
+        "counterJ": 4.113999999994121,
+        "cpuJ": 6.139771999194636,
+        "gpuJ": 1.476523981749997,
+        "gpuSamples": 39,
+        "shortWindow": false,
+        "joules": 7.616295980944633,
+        "sources": {
+          "cpu": "Windows RAPL package 0",
+          "gpu": "NVML instantaneous power"
+        }
+      },
+      {
+        "ms": 603.1288999999997,
+        "gpuMethod": "NVML instantaneous power",
+        "integralJ": 1.4516269823999997,
+        "counterJ": 7.4320000000006985,
+        "cpuJ": 6.878299003190477,
+        "gpuJ": 1.4516269823999997,
+        "gpuSamples": 39,
+        "shortWindow": false,
+        "joules": 8.329925985590478,
+        "sources": {
+          "cpu": "Windows RAPL package 0",
+          "gpu": "NVML instantaneous power"
+        }
+      }
+    ],
+    "timestamp": "2026-12-22T17:15:47.341Z"
+  },
+  "repeatability": {
+    "n": 10,
+    "mean": 92.19749907679245,
+    "sd": 13.573688122571065,
+    "cv": 0.1472240381625251,
+    "pass": false,
+    "probes": [
+      {
+        "ms": 1634.8081999999995,
+        "joules": 67.91820651445704,
+        "grossJ": 88.54281838850673,
+        "cpuJ": 29.20909394157408,
+        "gpuJ": 38.709112572882965,
+        "output": 64,
+        "method": "NVML instantaneous power"
+      },
+      {
+        "ms": 1234.2707999999984,
+        "joules": 83.31214150460549,
+        "grossJ": 98.88360499339444,
+        "cpuJ": 11.763509503813195,
+        "gpuJ": 71.5486320007923,
+        "output": 64,
+        "method": "NVML instantaneous power"
+      },
+      {
+        "ms": 1514.1434999999983,
+        "joules": 112.12225348957287,
+        "grossJ": 131.2245689839013,
+        "cpuJ": 21.359585058892506,
+        "gpuJ": 90.76266843068036,
+        "output": 64,
+        "method": "NVML instantaneous power"
+      },
+      {
+        "ms": 1320.4716000000008,
+        "joules": 95.06080483808825,
+        "grossJ": 111.71977085055713,
+        "cpuJ": 17.144543650546026,
+        "gpuJ": 77.91626118754222,
+        "output": 64,
+        "method": "NVML instantaneous power"
+      },
+      {
+        "ms": 1409.3890999999967,
+        "joules": 106.94910029724699,
+        "grossJ": 124.72984250726047,
+        "cpuJ": 18.408532902636473,
+        "gpuJ": 88.54056739461052,
+        "output": 64,
+        "method": "NVML instantaneous power"
+      },
+      {
+        "ms": 1434.5950999999986,
+        "joules": 94.24836186358876,
+        "grossJ": 112.34710099024196,
+        "cpuJ": 15.566332007956913,
+        "gpuJ": 78.68202985563184,
+        "output": 64,
+        "method": "NVML instantaneous power"
+      },
+      {
+        "ms": 1348.7914000000019,
+        "joules": 94.10696252411356,
+        "grossJ": 111.12320890950369,
+        "cpuJ": 18.788371773765263,
+        "gpuJ": 75.31859075034829,
+        "output": 64,
+        "method": "NVML instantaneous power"
+      },
+      {
+        "ms": 1345.2999999999956,
+        "joules": 74.46204699669708,
+        "grossJ": 91.43424615385752,
+        "cpuJ": 14.294642141284287,
+        "gpuJ": 60.1674048554128,
+        "output": 64,
+        "method": "NVML instantaneous power"
+      },
+      {
+        "ms": 1333.081100000003,
+        "joules": 96.4571398397816,
+        "grossJ": 113.27518631405992,
+        "cpuJ": 16.60897530165662,
+        "gpuJ": 79.84816453812498,
+        "output": 64,
+        "method": "NVML instantaneous power"
+      },
+      {
+        "ms": 1346.1854999999996,
+        "joules": 97.33797289977296,
+        "grossJ": 114.32134345539748,
+        "cpuJ": 15.071588296429251,
+        "gpuJ": 82.26638460334371,
+        "output": 64,
+        "method": "NVML instantaneous power"
+      }
+    ]
+  },
+  "corpusHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "dataHash": "03d6307ccb2385a5ab706fec5c427ecccc48cb3cf69de10e6056873fb62e2a1b",
+  "total": 5400,
+  "seed": 42,
+  "repeats": 1,
+  "calibrated": true,
+  "budget": {
+    "tokens": 1024,
+    "joules": 250,
+    "carbon": 40,
+    "latency": 5000,
+    "quality": 75,
+    "maxOutput": 24,
+    "intensity": 675
+  },
+  "router": {
+    "version": "56681b8963796082",
+    "profile": {
+      "strata": {
+        "knowledge/largeRag": {
+          "n": 180,
+          "ms": 65588.60830000008,
+          "joules": 4588.862095323593,
+          "energyN": 180,
+          "timeBase": 57624.749999999956,
+          "energyBase": 4898.103750000003
+        },
+        "knowledge/rag": {
+          "n": 180,
+          "ms": 14144.860800000068,
+          "joules": 1058.7644352092643,
+          "energyN": 180,
+          "timeBase": 15515.100000000008,
+          "energyBase": 1023.9966
+        },
+        "knowledge/compress": {
+          "n": 180,
+          "ms": 12846.070700000142,
+          "joules": 964.0236516600362,
+          "energyN": 180,
+          "timeBase": 13016.94,
+          "energyBase": 859.1180400000001
+        },
+        "knowledge/largeCompress": {
+          "n": 180,
+          "ms": 62194.45939999998,
+          "joules": 4243.325318674509,
+          "energyN": 180,
+          "timeBase": 47810.54999999998,
+          "energyBase": 4063.8967500000017
+        },
+        "knowledge/small": {
+          "n": 180,
+          "ms": 15035.127100000544,
+          "joules": 1088.4188979452454,
+          "energyN": 180,
+          "timeBase": 10726.960000000001,
+          "energyBase": 707.9793599999998
+        },
+        "knowledge/large": {
+          "n": 180,
+          "ms": 60757.127100000216,
+          "joules": 4258.950010378758,
+          "energyN": 180,
+          "timeBase": 38814.20000000002,
+          "energyBase": 3299.2069999999985
+        },
+        "reasoning/rag": {
+          "n": 171,
+          "ms": 18423.596800000334,
+          "joules": 1266.4938617138062,
+          "energyN": 171,
+          "timeBase": 11066.06,
+          "energyBase": 730.3599600000002
+        },
+        "reasoning/small": {
+          "n": 171,
+          "ms": 18733.247899999864,
+          "joules": 1304.1948404824686,
+          "energyN": 171,
+          "timeBase": 11066.06,
+          "energyBase": 730.3599600000002
+        },
+        "reasoning/compress": {
+          "n": 171,
+          "ms": 18455.025299999957,
+          "joules": 1279.4040829165917,
+          "energyN": 171,
+          "timeBase": 11066.06,
+          "energyBase": 730.3599600000002
+        },
+        "reasoning/largeCompress": {
+          "n": 171,
+          "ms": 63561.104500000554,
+          "joules": 4101.472242473468,
+          "energyN": 171,
+          "timeBase": 40312.74999999998,
+          "energyBase": 3426.583750000001
+        },
+        "reasoning/largeRag": {
+          "n": 171,
+          "ms": 63751.584900000365,
+          "joules": 4200.2658325491975,
+          "energyN": 171,
+          "timeBase": 40312.74999999998,
+          "energyBase": 3426.583750000001
+        },
+        "reasoning/large": {
+          "n": 171,
+          "ms": 63069.173799999524,
+          "joules": 4128.947879575684,
+          "energyN": 171,
+          "timeBase": 40312.74999999998,
+          "energyBase": 3426.583750000001
+        },
+        "qa/largeRag": {
+          "n": 9,
+          "ms": 3109.405200000103,
+          "joules": 178.5681579613559,
+          "energyN": 9,
+          "timeBase": 2020.35,
+          "energyBase": 171.72975000000002
+        },
+        "qa/small": {
+          "n": 9,
+          "ms": 603.3382000001511,
+          "joules": 45.36833616605921,
+          "energyN": 9,
+          "timeBase": 556.62,
+          "energyBase": 36.736920000000005
+        },
+        "qa/rag": {
+          "n": 9,
+          "ms": 637.7460000002029,
+          "joules": 43.806846053153954,
+          "energyN": 9,
+          "timeBase": 556.62,
+          "energyBase": 36.736920000000005
+        },
+        "qa/compress": {
+          "n": 9,
+          "ms": 717.4785999998712,
+          "joules": 53.943474180176125,
+          "energyN": 9,
+          "timeBase": 556.62,
+          "energyBase": 36.736920000000005
+        },
+        "qa/largeCompress": {
+          "n": 9,
+          "ms": 3028.9958000001425,
+          "joules": 209.71380704250453,
+          "energyN": 9,
+          "timeBase": 2020.35,
+          "energyBase": 171.72975000000002
+        },
+        "qa/large": {
+          "n": 9,
+          "ms": 2943.113499999992,
+          "joules": 191.9774025848323,
+          "energyN": 9,
+          "timeBase": 2020.35,
+          "energyBase": 171.72975000000002
+        },
+        "choice/compress": {
+          "n": 180,
+          "ms": 7793.504600000044,
+          "joules": 544.7412855341998,
+          "energyN": 180,
+          "timeBase": 6588.640000000001,
+          "energyBase": 434.85023999999964
+        },
+        "choice/small": {
+          "n": 180,
+          "ms": 7614.6617000000915,
+          "joules": 545.838986319642,
+          "energyN": 180,
+          "timeBase": 6588.640000000001,
+          "energyBase": 434.85023999999964
+        },
+        "choice/largeCompress": {
+          "n": 180,
+          "ms": 16549.455500000127,
+          "joules": 1091.7775271045375,
+          "energyN": 180,
+          "timeBase": 20010.799999999996,
+          "energyBase": 1700.9180000000006
+        },
+        "choice/largeRag": {
+          "n": 180,
+          "ms": 17060.220100000297,
+          "joules": 1137.9113834611362,
+          "energyN": 180,
+          "timeBase": 20010.799999999996,
+          "energyBase": 1700.9180000000006
+        },
+        "choice/rag": {
+          "n": 180,
+          "ms": 7596.406199999801,
+          "joules": 536.9821172485063,
+          "energyN": 180,
+          "timeBase": 6588.640000000001,
+          "energyBase": 434.85023999999964
+        },
+        "choice/large": {
+          "n": 180,
+          "ms": 16669.634199999993,
+          "joules": 1105.2880363765141,
+          "energyN": 180,
+          "timeBase": 20010.799999999996,
+          "energyBase": 1700.9180000000006
+        }
+      },
+      "gains": {
+        "small": {
+          "n": 132,
+          "sum": 41.67570182991205
+        },
+        "large": {
+          "n": 92,
+          "sum": 228.7439221117829
+        }
+      },
+      "knowledge/largeRag": {
+        "wins": 60,
+        "trials": 180
+      },
+      "knowledge/rag": {
+        "trials": 180,
+        "wins": 50
+      },
+      "small": {
+        "n": 1493,
+        "timeRatio": 2142.942296446883,
+        "energyN": 1493,
+        "energyRatio": 2316.123014118563
+      },
+      "knowledge/compress": {
+        "trials": 180,
+        "wins": 41
+      },
+      "knowledge/largeCompress": {
+        "wins": 54,
+        "trials": 180
+      },
+      "knowledge/small": {
+        "trials": 180,
+        "wins": 19
+      },
+      "knowledge/large": {
+        "trials": 180,
+        "wins": 17
+      },
+      "large": {
+        "n": 1221,
+        "timeRatio": 1320.0418860696836,
+        "energyN": 1221,
+        "energyRatio": 1019.112467941731
+      },
+      "reasoning/rag": {
+        "wins": 0,
+        "trials": 171
+      },
+      "reasoning/small": {
+        "wins": 0,
+        "trials": 171
+      },
+      "reasoning/compress": {
+        "wins": 0,
+        "trials": 171
+      },
+      "reasoning/largeCompress": {
+        "trials": 171,
+        "wins": 0
+      },
+      "reasoning/largeRag": {
+        "trials": 171,
+        "wins": 0
+      },
+      "reasoning/large": {
+        "trials": 171,
+        "wins": 0
+      },
+      "qa/largeRag": {
+        "trials": 9,
+        "wins": 0
+      },
+      "qa/small": {
+        "trials": 9,
+        "wins": 0
+      },
+      "qa/rag": {
+        "trials": 9,
+        "wins": 0
+      },
+      "qa/compress": {
+        "trials": 9,
+        "wins": 0
+      },
+      "qa/largeCompress": {
+        "trials": 9,
+        "wins": 0
+      },
+      "qa/large": {
+        "trials": 9,
+        "wins": 0
+      },
+      "choice/compress": {
+        "trials": 180,
+        "wins": 68
+      },
+      "choice/small": {
+        "trials": 180,
+        "wins": 68
+      },
+      "choice/largeCompress": {
+        "trials": 180,
+        "wins": 125
+      },
+      "choice/largeRag": {
+        "trials": 180,
+        "wins": 125
+      },
+      "choice/rag": {
+        "trials": 180,
+        "wins": 68
+      },
+      "choice/large": {
+        "trials": 180,
+        "wins": 125
+      }
+    },
+    "quality": 75,
+    "approved": true,
+    "baseline": {
+      "n": 180,
+      "accuracy": 0.19444444444444445,
+      "joules": 9.362073643933734,
+      "joulesPerCorrect": 48.1478073116592
+    },
+    "proposed": {
+      "quality": 75,
+      "n": 180,
+      "accuracy": 0.39444444444444443,
+      "joules": 16.929011973873397,
+      "joulesPerCorrect": 42.91862190559453
+    },
+    "sweep": [
+      {
+        "quality": 5,
+        "n": 180,
+        "accuracy": 0.18888888888888888,
+        "joules": 9.407963326917303,
+        "joulesPerCorrect": 49.806864671915136
+      },
+      {
+        "quality": 10,
+        "n": 180,
+        "accuracy": 0.18888888888888888,
+        "joules": 9.407963326917303,
+        "joulesPerCorrect": 49.806864671915136
+      },
+      {
+        "quality": 20,
+        "n": 180,
+        "accuracy": 0.18888888888888888,
+        "joules": 9.387889461473883,
+        "joulesPerCorrect": 49.70059126662644
+      },
+      {
+        "quality": 30,
+        "n": 180,
+        "accuracy": 0.24444444444444444,
+        "joules": 15.114066619180962,
+        "joulesPerCorrect": 61.83027253301303
+      },
+      {
+        "quality": 40,
+        "n": 180,
+        "accuracy": 0.39444444444444443,
+        "joules": 16.929011973873397,
+        "joulesPerCorrect": 42.91862190559453
+      },
+      {
+        "quality": 50,
+        "n": 180,
+        "accuracy": 0.39444444444444443,
+        "joules": 16.929011973873397,
+        "joulesPerCorrect": 42.91862190559453
+      },
+      {
+        "quality": 60,
+        "n": 180,
+        "accuracy": 0.39444444444444443,
+        "joules": 16.929011973873397,
+        "joulesPerCorrect": 42.91862190559453
+      },
+      {
+        "quality": 65,
+        "n": 180,
+        "accuracy": 0.39444444444444443,
+        "joules": 16.929011973873397,
+        "joulesPerCorrect": 42.91862190559453
+      },
+      {
+        "quality": 70,
+        "n": 180,
+        "accuracy": 0.39444444444444443,
+        "joules": 16.929011973873397,
+        "joulesPerCorrect": 42.91862190559453
+      },
+      {
+        "quality": 75,
+        "n": 180,
+        "accuracy": 0.39444444444444443,
+        "joules": 16.929011973873397,
+        "joulesPerCorrect": 42.91862190559453
+      },
+      {
+        "quality": 80,
+        "n": 180,
+        "accuracy": 0.39444444444444443,
+        "joules": 16.929011973873397,
+        "joulesPerCorrect": 42.91862190559453
+      },
+      {
+        "quality": 85,
+        "n": 180,
+        "accuracy": 0.39444444444444443,
+        "joules": 16.929011973873397,
+        "joulesPerCorrect": 42.91862190559453
+      },
+      {
+        "quality": 90,
+        "n": 180,
+        "accuracy": 0.39444444444444443,
+        "joules": 16.929011973873397,
+        "joulesPerCorrect": 42.91862190559453
+      },
+      {
+        "quality": 95,
+        "n": 180,
+        "accuracy": 0.39444444444444443,
+        "joules": 16.929011973873397,
+        "joulesPerCorrect": 42.91862190559453
+      }
+    ],
+    "learningCurve": [
+      {
+        "questions": 54,
+        "n": 180,
+        "accuracy": 0.39444444444444443,
+        "joules": 16.929011973873397,
+        "joulesPerCorrect": 42.91862190559453
+      },
+      {
+        "questions": 135,
+        "n": 180,
+        "accuracy": 0.39444444444444443,
+        "joules": 16.929011973873397,
+        "joulesPerCorrect": 42.91862190559453
+      },
+      {
+        "questions": 270,
+        "n": 180,
+        "accuracy": 0.39444444444444443,
+        "joules": 16.929011973873397,
+        "joulesPerCorrect": 42.91862190559453
+      },
+      {
+        "questions": 405,
+        "n": 180,
+        "accuracy": 0.39444444444444443,
+        "joules": 16.929011973873397,
+        "joulesPerCorrect": 42.91862190559453
+      },
+      {
+        "questions": 540,
+        "n": 180,
+        "accuracy": 0.39444444444444443,
+        "joules": 16.929011973873397,
+        "joulesPerCorrect": 42.91862190559453
+      }
+    ],
+    "thresholds": [
+      5,
+      10,
+      20,
+      30,
+      40,
+      50,
+      60,
+      65,
+      70,
+      75,
+      80,
+      85,
+      90,
+      95
+    ],
+    "decision": "Validation improved"
+  },
+  "byCategory": {
+    "qa": [
+      {
+        "policy": "large",
+        "n": 60,
+        "correct": 7,
+        "accuracy": 0.11666666666666667,
+        "done": 32,
+        "measured": 60,
+        "joules": 27.390416244576922,
+        "ms": 369.08222166666724,
+        "tokens": 65.4,
+        "carbon": 5.135703045858176,
+        "cpuJ": 7.10685661065221,
+        "gpuJ": 20.283559633924718,
+        "energySD": 14.907326343254404,
+        "p95Ms": 609.9501999999629,
+        "short": 6,
+        "limited": 28,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "rag",
+        "n": 60,
+        "correct": 14,
+        "accuracy": 0.23333333333333334,
+        "done": 54,
+        "measured": 60,
+        "joules": 6.608950421765969,
+        "ms": 84.54397499999031,
+        "tokens": 244.51666666666668,
+        "carbon": 1.2391782040811192,
+        "cpuJ": 2.0239568180650953,
+        "gpuJ": 4.584993603700872,
+        "energySD": 4.026243559692455,
+        "p95Ms": 163.545199999935,
+        "short": 39,
+        "limited": 6,
+        "rejected": 0,
+        "frontier": true
+      },
+      {
+        "policy": "largeRag",
+        "n": 60,
+        "correct": 20,
+        "accuracy": 0.3333333333333333,
+        "done": 38,
+        "measured": 60,
+        "joules": 28.213367010560248,
+        "ms": 369.76311833333654,
+        "tokens": 242.75,
+        "carbon": 5.290006314480045,
+        "cpuJ": 7.495632731436546,
+        "gpuJ": 20.717734279123686,
+        "energySD": 18.39956802526296,
+        "p95Ms": 656.1672000000253,
+        "short": 2,
+        "limited": 22,
+        "rejected": 0,
+        "frontier": true
+      },
+      {
+        "policy": "compress",
+        "n": 60,
+        "correct": 13,
+        "accuracy": 0.21666666666666667,
+        "done": 54,
+        "measured": 60,
+        "joules": 6.209633094304053,
+        "ms": 80.83826166666695,
+        "tokens": 156.85,
+        "carbon": 1.1643062051820103,
+        "cpuJ": 1.8204408043026357,
+        "gpuJ": 4.389192290001416,
+        "energySD": 3.6794297639957114,
+        "p95Ms": 166.5274999999674,
+        "short": 40,
+        "limited": 6,
+        "rejected": 0,
+        "frontier": true
+      },
+      {
+        "policy": "small",
+        "n": 60,
+        "correct": 9,
+        "accuracy": 0.15,
+        "done": 52,
+        "measured": 60,
+        "joules": 6.380971349457883,
+        "ms": 78.47429666666042,
+        "tokens": 65.6,
+        "carbon": 1.1964321280233532,
+        "cpuJ": 1.9304844968797341,
+        "gpuJ": 4.450486852578149,
+        "energySD": 4.439130788698239,
+        "p95Ms": 158.2290000000503,
+        "short": 43,
+        "limited": 8,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "largeCompress",
+        "n": 60,
+        "correct": 15,
+        "accuracy": 0.25,
+        "done": 34,
+        "measured": 60,
+        "joules": 27.949345974246732,
+        "ms": 377.10659666665987,
+        "tokens": 156.21666666666667,
+        "carbon": 5.240502370171261,
+        "cpuJ": 7.591611135357954,
+        "gpuJ": 20.35773483888877,
+        "energySD": 17.034550083655006,
+        "p95Ms": 637.3329999999842,
+        "short": 4,
+        "limited": 26,
+        "rejected": 0,
+        "frontier": true
+      },
+      {
+        "policy": "eco",
+        "n": 60,
+        "correct": 20,
+        "accuracy": 0.3333333333333333,
+        "done": 38,
+        "measured": 60,
+        "joules": 31.385623263178214,
+        "ms": 367.06328166666646,
+        "tokens": 242.75,
+        "carbon": 5.884804361845917,
+        "cpuJ": 9.700119036361354,
+        "gpuJ": 21.685504226816853,
+        "energySD": 19.122243740491538,
+        "p95Ms": 658.5933000000005,
+        "short": 1,
+        "limited": 22,
+        "rejected": 0,
+        "frontier": false
+      }
+    ],
+    "reasoning": [
+      {
+        "policy": "large",
+        "n": 60,
+        "correct": 0,
+        "accuracy": 0,
+        "done": 46,
+        "measured": 60,
+        "joules": 23.941515440258417,
+        "ms": 336.9934499999993,
+        "tokens": 100.16666666666667,
+        "carbon": 4.4890341450484526,
+        "cpuJ": 7.526511233267927,
+        "gpuJ": 16.415004206990496,
+        "energySD": 13.42552535221095,
+        "p95Ms": 598.4429999999702,
+        "short": 0,
+        "limited": 14,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "small",
+        "n": 60,
+        "correct": 0,
+        "accuracy": 0,
+        "done": 53,
+        "measured": 60,
+        "joules": 9.119470216474046,
+        "ms": 120.3439199999945,
+        "tokens": 99.51666666666667,
+        "carbon": 1.709900665588883,
+        "cpuJ": 3.1083591015130945,
+        "gpuJ": 6.011111114960949,
+        "energySD": 6.406892265175981,
+        "p95Ms": 292.326999999932,
+        "short": 34,
+        "limited": 7,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "compress",
+        "n": 60,
+        "correct": 0,
+        "accuracy": 0,
+        "done": 53,
+        "measured": 60,
+        "joules": 8.823328440567318,
+        "ms": 115.89171499998581,
+        "tokens": 99.51666666666667,
+        "carbon": 1.6543740826063715,
+        "cpuJ": 3.060623267026247,
+        "gpuJ": 5.76270517354107,
+        "energySD": 5.9833362753209,
+        "p95Ms": 282.326999999932,
+        "short": 34,
+        "limited": 7,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "rag",
+        "n": 60,
+        "correct": 0,
+        "accuracy": 0,
+        "done": 53,
+        "measured": 60,
+        "joules": 8.750295942695155,
+        "ms": 117.6268316666809,
+        "tokens": 99.51666666666667,
+        "carbon": 1.6406804892553415,
+        "cpuJ": 3.033749216394429,
+        "gpuJ": 5.716546726300724,
+        "energySD": 4.746531612014734,
+        "p95Ms": 261.44740000006277,
+        "short": 31,
+        "limited": 7,
+        "rejected": 0,
+        "frontier": true
+      },
+      {
+        "policy": "largeRag",
+        "n": 60,
+        "correct": 0,
+        "accuracy": 0,
+        "done": 46,
+        "measured": 60,
+        "joules": 23.581594901839388,
+        "ms": 340.1114883333309,
+        "tokens": 100.16666666666667,
+        "carbon": 4.421549044094886,
+        "cpuJ": 7.178154760082902,
+        "gpuJ": 16.403440141756494,
+        "energySD": 12.536031115801471,
+        "p95Ms": 607.294099999941,
+        "short": 0,
+        "limited": 14,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "largeCompress",
+        "n": 60,
+        "correct": 0,
+        "accuracy": 0,
+        "done": 46,
+        "measured": 60,
+        "joules": 22.878149429217096,
+        "ms": 340.9295199999954,
+        "tokens": 100.16666666666667,
+        "carbon": 4.289653017978206,
+        "cpuJ": 6.982802422204194,
+        "gpuJ": 15.89534700701289,
+        "energySD": 12.596088677985518,
+        "p95Ms": 666.8299000000115,
+        "short": 0,
+        "limited": 14,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "eco",
+        "n": 60,
+        "correct": 0,
+        "accuracy": 0,
+        "done": 46,
+        "measured": 60,
+        "joules": 27.52113266527606,
+        "ms": 336.2192616666665,
+        "tokens": 100.16666666666667,
+        "carbon": 5.160212374739262,
+        "cpuJ": 8.309751855218176,
+        "gpuJ": 19.211380810057886,
+        "energySD": 13.813635947006047,
+        "p95Ms": 621.8977000000014,
+        "short": 0,
+        "limited": 14,
+        "rejected": 0,
+        "frontier": false
+      }
+    ],
+    "choice": [
+      {
+        "policy": "large",
+        "n": 60,
+        "correct": 41,
+        "accuracy": 0.6833333333333333,
+        "done": 60,
+        "measured": 60,
+        "joules": 6.649073163832509,
+        "ms": 90.56693999999358,
+        "tokens": 95.81666666666666,
+        "carbon": 1.2467012182185953,
+        "cpuJ": 1.968645920021387,
+        "gpuJ": 4.680427243811121,
+        "energySD": 2.024346692080251,
+        "p95Ms": 116.58509999990929,
+        "short": 49,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "compress",
+        "n": 60,
+        "correct": 18,
+        "accuracy": 0.3,
+        "done": 60,
+        "measured": 60,
+        "joules": 3.0096486169894874,
+        "ms": 38.59231999999999,
+        "tokens": 99.81666666666666,
+        "carbon": 0.5643091156855284,
+        "cpuJ": 0.972054490552786,
+        "gpuJ": 2.0375941264367,
+        "energySD": 1.021551722273101,
+        "p95Ms": 60.929000000003725,
+        "short": 60,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": true
+      },
+      {
+        "policy": "small",
+        "n": 60,
+        "correct": 18,
+        "accuracy": 0.3,
+        "done": 60,
+        "measured": 60,
+        "joules": 3.1857706504887022,
+        "ms": 41.56355333333486,
+        "tokens": 99.81666666666666,
+        "carbon": 0.5973319969666319,
+        "cpuJ": 1.0206697666749258,
+        "gpuJ": 2.1651008838137775,
+        "energySD": 1.6119785560591506,
+        "p95Ms": 73.54649999993853,
+        "short": 60,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "rag",
+        "n": 60,
+        "correct": 18,
+        "accuracy": 0.3,
+        "done": 60,
+        "measured": 60,
+        "joules": 3.3091062181265314,
+        "ms": 41.59565166665513,
+        "tokens": 99.81666666666666,
+        "carbon": 0.6204574158987246,
+        "cpuJ": 1.0781326804596254,
+        "gpuJ": 2.230973537666905,
+        "energySD": 1.457799877217456,
+        "p95Ms": 67.97249999991618,
+        "short": 60,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "largeRag",
+        "n": 60,
+        "correct": 41,
+        "accuracy": 0.6833333333333333,
+        "done": 60,
+        "measured": 60,
+        "joules": 6.335169060755575,
+        "ms": 90.3978700000036,
+        "tokens": 95.81666666666666,
+        "carbon": 1.1878441988916708,
+        "cpuJ": 2.024992692727912,
+        "gpuJ": 4.3101763680276655,
+        "energySD": 2.077761482620874,
+        "p95Ms": 130.28280000004452,
+        "short": 47,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": true
+      },
+      {
+        "policy": "largeCompress",
+        "n": 60,
+        "correct": 41,
+        "accuracy": 0.6833333333333333,
+        "done": 60,
+        "measured": 60,
+        "joules": 6.667579331790138,
+        "ms": 89.06791666668141,
+        "tokens": 95.81666666666666,
+        "carbon": 1.2501711247106508,
+        "cpuJ": 1.9675988003163942,
+        "gpuJ": 4.699980531473745,
+        "energySD": 2.1734744659782566,
+        "p95Ms": 119.26309999998193,
+        "short": 48,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "eco",
+        "n": 60,
+        "correct": 41,
+        "accuracy": 0.6833333333333333,
+        "done": 60,
+        "measured": 60,
+        "joules": 7.6618918224511905,
+        "ms": 92.04548833333304,
+        "tokens": 95.81666666666666,
+        "carbon": 1.4366047167095983,
+        "cpuJ": 2.517527114414524,
+        "gpuJ": 5.144364708036664,
+        "energySD": 1.969216144074784,
+        "p95Ms": 128.25100000000384,
+        "short": 43,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": false
+      }
+    ]
+  },
+  "byDataset": {
+    "hotpotqa": [
+      {
+        "policy": "large",
+        "n": 60,
+        "correct": 7,
+        "accuracy": 0.11666666666666667,
+        "done": 32,
+        "measured": 60,
+        "joules": 27.390416244576922,
+        "ms": 369.08222166666724,
+        "tokens": 65.4,
+        "carbon": 5.135703045858176,
+        "cpuJ": 7.10685661065221,
+        "gpuJ": 20.283559633924718,
+        "energySD": 14.907326343254404,
+        "p95Ms": 609.9501999999629,
+        "short": 6,
+        "limited": 28,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "rag",
+        "n": 60,
+        "correct": 14,
+        "accuracy": 0.23333333333333334,
+        "done": 54,
+        "measured": 60,
+        "joules": 6.608950421765969,
+        "ms": 84.54397499999031,
+        "tokens": 244.51666666666668,
+        "carbon": 1.2391782040811192,
+        "cpuJ": 2.0239568180650953,
+        "gpuJ": 4.584993603700872,
+        "energySD": 4.026243559692455,
+        "p95Ms": 163.545199999935,
+        "short": 39,
+        "limited": 6,
+        "rejected": 0,
+        "frontier": true
+      },
+      {
+        "policy": "largeRag",
+        "n": 60,
+        "correct": 20,
+        "accuracy": 0.3333333333333333,
+        "done": 38,
+        "measured": 60,
+        "joules": 28.213367010560248,
+        "ms": 369.76311833333654,
+        "tokens": 242.75,
+        "carbon": 5.290006314480045,
+        "cpuJ": 7.495632731436546,
+        "gpuJ": 20.717734279123686,
+        "energySD": 18.39956802526296,
+        "p95Ms": 656.1672000000253,
+        "short": 2,
+        "limited": 22,
+        "rejected": 0,
+        "frontier": true
+      },
+      {
+        "policy": "compress",
+        "n": 60,
+        "correct": 13,
+        "accuracy": 0.21666666666666667,
+        "done": 54,
+        "measured": 60,
+        "joules": 6.209633094304053,
+        "ms": 80.83826166666695,
+        "tokens": 156.85,
+        "carbon": 1.1643062051820103,
+        "cpuJ": 1.8204408043026357,
+        "gpuJ": 4.389192290001416,
+        "energySD": 3.6794297639957114,
+        "p95Ms": 166.5274999999674,
+        "short": 40,
+        "limited": 6,
+        "rejected": 0,
+        "frontier": true
+      },
+      {
+        "policy": "small",
+        "n": 60,
+        "correct": 9,
+        "accuracy": 0.15,
+        "done": 52,
+        "measured": 60,
+        "joules": 6.380971349457883,
+        "ms": 78.47429666666042,
+        "tokens": 65.6,
+        "carbon": 1.1964321280233532,
+        "cpuJ": 1.9304844968797341,
+        "gpuJ": 4.450486852578149,
+        "energySD": 4.439130788698239,
+        "p95Ms": 158.2290000000503,
+        "short": 43,
+        "limited": 8,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "largeCompress",
+        "n": 60,
+        "correct": 15,
+        "accuracy": 0.25,
+        "done": 34,
+        "measured": 60,
+        "joules": 27.949345974246732,
+        "ms": 377.10659666665987,
+        "tokens": 156.21666666666667,
+        "carbon": 5.240502370171261,
+        "cpuJ": 7.591611135357954,
+        "gpuJ": 20.35773483888877,
+        "energySD": 17.034550083655006,
+        "p95Ms": 637.3329999999842,
+        "short": 4,
+        "limited": 26,
+        "rejected": 0,
+        "frontier": true
+      },
+      {
+        "policy": "eco",
+        "n": 60,
+        "correct": 20,
+        "accuracy": 0.3333333333333333,
+        "done": 38,
+        "measured": 60,
+        "joules": 31.385623263178214,
+        "ms": 367.06328166666646,
+        "tokens": 242.75,
+        "carbon": 5.884804361845917,
+        "cpuJ": 9.700119036361354,
+        "gpuJ": 21.685504226816853,
+        "energySD": 19.122243740491538,
+        "p95Ms": 658.5933000000005,
+        "short": 1,
+        "limited": 22,
+        "rejected": 0,
+        "frontier": false
+      }
+    ],
+    "gsm8k": [
+      {
+        "policy": "large",
+        "n": 60,
+        "correct": 0,
+        "accuracy": 0,
+        "done": 46,
+        "measured": 60,
+        "joules": 23.941515440258417,
+        "ms": 336.9934499999993,
+        "tokens": 100.16666666666667,
+        "carbon": 4.4890341450484526,
+        "cpuJ": 7.526511233267927,
+        "gpuJ": 16.415004206990496,
+        "energySD": 13.42552535221095,
+        "p95Ms": 598.4429999999702,
+        "short": 0,
+        "limited": 14,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "small",
+        "n": 60,
+        "correct": 0,
+        "accuracy": 0,
+        "done": 53,
+        "measured": 60,
+        "joules": 9.119470216474046,
+        "ms": 120.3439199999945,
+        "tokens": 99.51666666666667,
+        "carbon": 1.709900665588883,
+        "cpuJ": 3.1083591015130945,
+        "gpuJ": 6.011111114960949,
+        "energySD": 6.406892265175981,
+        "p95Ms": 292.326999999932,
+        "short": 34,
+        "limited": 7,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "compress",
+        "n": 60,
+        "correct": 0,
+        "accuracy": 0,
+        "done": 53,
+        "measured": 60,
+        "joules": 8.823328440567318,
+        "ms": 115.89171499998581,
+        "tokens": 99.51666666666667,
+        "carbon": 1.6543740826063715,
+        "cpuJ": 3.060623267026247,
+        "gpuJ": 5.76270517354107,
+        "energySD": 5.9833362753209,
+        "p95Ms": 282.326999999932,
+        "short": 34,
+        "limited": 7,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "rag",
+        "n": 60,
+        "correct": 0,
+        "accuracy": 0,
+        "done": 53,
+        "measured": 60,
+        "joules": 8.750295942695155,
+        "ms": 117.6268316666809,
+        "tokens": 99.51666666666667,
+        "carbon": 1.6406804892553415,
+        "cpuJ": 3.033749216394429,
+        "gpuJ": 5.716546726300724,
+        "energySD": 4.746531612014734,
+        "p95Ms": 261.44740000006277,
+        "short": 31,
+        "limited": 7,
+        "rejected": 0,
+        "frontier": true
+      },
+      {
+        "policy": "largeRag",
+        "n": 60,
+        "correct": 0,
+        "accuracy": 0,
+        "done": 46,
+        "measured": 60,
+        "joules": 23.581594901839388,
+        "ms": 340.1114883333309,
+        "tokens": 100.16666666666667,
+        "carbon": 4.421549044094886,
+        "cpuJ": 7.178154760082902,
+        "gpuJ": 16.403440141756494,
+        "energySD": 12.536031115801471,
+        "p95Ms": 607.294099999941,
+        "short": 0,
+        "limited": 14,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "largeCompress",
+        "n": 60,
+        "correct": 0,
+        "accuracy": 0,
+        "done": 46,
+        "measured": 60,
+        "joules": 22.878149429217096,
+        "ms": 340.9295199999954,
+        "tokens": 100.16666666666667,
+        "carbon": 4.289653017978206,
+        "cpuJ": 6.982802422204194,
+        "gpuJ": 15.89534700701289,
+        "energySD": 12.596088677985518,
+        "p95Ms": 666.8299000000115,
+        "short": 0,
+        "limited": 14,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "eco",
+        "n": 60,
+        "correct": 0,
+        "accuracy": 0,
+        "done": 46,
+        "measured": 60,
+        "joules": 27.52113266527606,
+        "ms": 336.2192616666665,
+        "tokens": 100.16666666666667,
+        "carbon": 5.160212374739262,
+        "cpuJ": 8.309751855218176,
+        "gpuJ": 19.211380810057886,
+        "energySD": 13.813635947006047,
+        "p95Ms": 621.8977000000014,
+        "short": 0,
+        "limited": 14,
+        "rejected": 0,
+        "frontier": false
+      }
+    ],
+    "mmlu": [
+      {
+        "policy": "large",
+        "n": 60,
+        "correct": 41,
+        "accuracy": 0.6833333333333333,
+        "done": 60,
+        "measured": 60,
+        "joules": 6.649073163832509,
+        "ms": 90.56693999999358,
+        "tokens": 95.81666666666666,
+        "carbon": 1.2467012182185953,
+        "cpuJ": 1.968645920021387,
+        "gpuJ": 4.680427243811121,
+        "energySD": 2.024346692080251,
+        "p95Ms": 116.58509999990929,
+        "short": 49,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "compress",
+        "n": 60,
+        "correct": 18,
+        "accuracy": 0.3,
+        "done": 60,
+        "measured": 60,
+        "joules": 3.0096486169894874,
+        "ms": 38.59231999999999,
+        "tokens": 99.81666666666666,
+        "carbon": 0.5643091156855284,
+        "cpuJ": 0.972054490552786,
+        "gpuJ": 2.0375941264367,
+        "energySD": 1.021551722273101,
+        "p95Ms": 60.929000000003725,
+        "short": 60,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": true
+      },
+      {
+        "policy": "small",
+        "n": 60,
+        "correct": 18,
+        "accuracy": 0.3,
+        "done": 60,
+        "measured": 60,
+        "joules": 3.1857706504887022,
+        "ms": 41.56355333333486,
+        "tokens": 99.81666666666666,
+        "carbon": 0.5973319969666319,
+        "cpuJ": 1.0206697666749258,
+        "gpuJ": 2.1651008838137775,
+        "energySD": 1.6119785560591506,
+        "p95Ms": 73.54649999993853,
+        "short": 60,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "rag",
+        "n": 60,
+        "correct": 18,
+        "accuracy": 0.3,
+        "done": 60,
+        "measured": 60,
+        "joules": 3.3091062181265314,
+        "ms": 41.59565166665513,
+        "tokens": 99.81666666666666,
+        "carbon": 0.6204574158987246,
+        "cpuJ": 1.0781326804596254,
+        "gpuJ": 2.230973537666905,
+        "energySD": 1.457799877217456,
+        "p95Ms": 67.97249999991618,
+        "short": 60,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "largeRag",
+        "n": 60,
+        "correct": 41,
+        "accuracy": 0.6833333333333333,
+        "done": 60,
+        "measured": 60,
+        "joules": 6.335169060755575,
+        "ms": 90.3978700000036,
+        "tokens": 95.81666666666666,
+        "carbon": 1.1878441988916708,
+        "cpuJ": 2.024992692727912,
+        "gpuJ": 4.3101763680276655,
+        "energySD": 2.077761482620874,
+        "p95Ms": 130.28280000004452,
+        "short": 47,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": true
+      },
+      {
+        "policy": "largeCompress",
+        "n": 60,
+        "correct": 41,
+        "accuracy": 0.6833333333333333,
+        "done": 60,
+        "measured": 60,
+        "joules": 6.667579331790138,
+        "ms": 89.06791666668141,
+        "tokens": 95.81666666666666,
+        "carbon": 1.2501711247106508,
+        "cpuJ": 1.9675988003163942,
+        "gpuJ": 4.699980531473745,
+        "energySD": 2.1734744659782566,
+        "p95Ms": 119.26309999998193,
+        "short": 48,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": false
+      },
+      {
+        "policy": "eco",
+        "n": 60,
+        "correct": 41,
+        "accuracy": 0.6833333333333333,
+        "done": 60,
+        "measured": 60,
+        "joules": 7.6618918224511905,
+        "ms": 92.04548833333304,
+        "tokens": 95.81666666666666,
+        "carbon": 1.4366047167095983,
+        "cpuJ": 2.517527114414524,
+        "gpuJ": 5.144364708036664,
+        "energySD": 1.969216144074784,
+        "p95Ms": 128.25100000000384,
+        "short": 43,
+        "limited": 0,
+        "rejected": 0,
+        "frontier": false
+      }
+    ]
+  },
+  "routes": {
+    "largeRag": 60,
+    "large": 120
+  },
+  "calibration": 4320,
+  "calibrationJ": 49803.10927286633,
+  "sampleCount": 1260,
+  "questions": 180,
+  "summary": [
+    {
+      "policy": "large",
+      "n": 180,
+      "correct": 48,
+      "accuracy": 0.26666666666666666,
+      "done": 138,
+      "measured": 180,
+      "joules": 19.327001616222613,
+      "ms": 265.54753722222006,
+      "tokens": 87.12777777777778,
+      "carbon": 3.6238128030417416,
+      "cpuJ": 5.534004587980509,
+      "gpuJ": 13.79299702824211,
+      "energySD": 14.724704671657816,
+      "p95Ms": 592.3392999999924,
+      "short": 55,
+      "limited": 42,
+      "rejected": 0,
+      "frontier": false,
+      "medianMs": 194.19050000002608,
+      "joulesPerCorrect": 72.4762560608348,
+      "routingMs": 0.2890700000008413,
+      "oracleAgreement": 0.07222222222222222,
+      "retries": 0,
+      "belowIdle": 0,
+      "grossJ": 22.677128493074637
+    },
+    {
+      "policy": "rag",
+      "n": 180,
+      "correct": 32,
+      "accuracy": 0.17777777777777778,
+      "done": 167,
+      "measured": 180,
+      "joules": 6.222784194195883,
+      "ms": 81.25548611110878,
+      "tokens": 147.95,
+      "carbon": 1.1667720364117287,
+      "cpuJ": 2.0452795716397167,
+      "gpuJ": 4.177504622556169,
+      "energySD": 4.301925632350595,
+      "p95Ms": 190.49930000002496,
+      "short": 130,
+      "limited": 13,
+      "rejected": 0,
+      "frontier": true,
+      "medianMs": 63.87120000005234,
+      "joulesPerCorrect": 35.00316109235184,
+      "routingMs": 0.5644033333396591,
+      "oracleAgreement": 0.23333333333333334,
+      "retries": 0,
+      "belowIdle": 0,
+      "grossJ": 7.247897026195903
+    },
+    {
+      "policy": "largeRag",
+      "n": 180,
+      "correct": 61,
+      "accuracy": 0.3388888888888889,
+      "done": 144,
+      "measured": 180,
+      "joules": 19.37671032438507,
+      "ms": 266.7574922222237,
+      "tokens": 146.24444444444444,
+      "carbon": 3.6331331858222,
+      "cpuJ": 5.566260061415787,
+      "gpuJ": 13.81045026296928,
+      "energySD": 15.934878705847881,
+      "p95Ms": 608.641100000008,
+      "short": 49,
+      "limited": 36,
+      "rejected": 0,
+      "frontier": true,
+      "medianMs": 196.82225000002654,
+      "joulesPerCorrect": 57.17717800638217,
+      "routingMs": 0.5543799999997847,
+      "oracleAgreement": 0.08333333333333333,
+      "retries": 0,
+      "belowIdle": 0,
+      "grossJ": 22.742101898502558
+    },
+    {
+      "policy": "compress",
+      "n": 180,
+      "correct": 31,
+      "accuracy": 0.17222222222222222,
+      "done": 167,
+      "measured": 180,
+      "joules": 6.01420338395362,
+      "ms": 78.44076555555091,
+      "tokens": 118.72777777777777,
+      "carbon": 1.127663134491303,
+      "cpuJ": 1.951039520627223,
+      "gpuJ": 4.063163863326396,
+      "energySD": 4.72125025782946,
+      "p95Ms": 183.03590000001714,
+      "short": 134,
+      "limited": 13,
+      "rejected": 0,
+      "frontier": true,
+      "medianMs": 58.317600000009406,
+      "joulesPerCorrect": 34.92118093908554,
+      "routingMs": 0.6345605555553144,
+      "oracleAgreement": 0.25555555555555554,
+      "retries": 0,
+      "belowIdle": 0,
+      "grossJ": 7.003805922457256
+    },
+    {
+      "policy": "small",
+      "n": 180,
+      "correct": 27,
+      "accuracy": 0.15,
+      "done": 165,
+      "measured": 180,
+      "joules": 6.2287374054735425,
+      "ms": 80.12725666666326,
+      "tokens": 88.31111111111112,
+      "carbon": 1.1678882635262886,
+      "cpuJ": 2.019837788355918,
+      "gpuJ": 4.208899617117627,
+      "energySD": 5.176307428079555,
+      "p95Ms": 171.20189999998547,
+      "short": 137,
+      "limited": 15,
+      "rejected": 0,
+      "frontier": false,
+      "medianMs": 62.67255000001751,
+      "joulesPerCorrect": 41.52491603649028,
+      "routingMs": 0.2885133333329577,
+      "oracleAgreement": 0.28888888888888886,
+      "retries": 0,
+      "belowIdle": 0,
+      "grossJ": 7.239616583399305
+    },
+    {
+      "policy": "largeCompress",
+      "n": 180,
+      "correct": 56,
+      "accuracy": 0.3111111111111111,
+      "done": 140,
+      "measured": 180,
+      "joules": 19.165024911751313,
+      "ms": 269.0346777777789,
+      "tokens": 117.4,
+      "carbon": 3.59344217095337,
+      "cpuJ": 5.514004119292848,
+      "gpuJ": 13.651020792458471,
+      "energySD": 15.242615778637722,
+      "p95Ms": 635.6382999999914,
+      "short": 52,
+      "limited": 40,
+      "rejected": 0,
+      "frontier": true,
+      "medianMs": 188.26545000000624,
+      "joulesPerCorrect": 61.60186578777208,
+      "routingMs": 0.6323172222208491,
+      "oracleAgreement": 0.06666666666666667,
+      "retries": 0,
+      "belowIdle": 0,
+      "grossJ": 22.559145280016356
+    },
+    {
+      "policy": "eco",
+      "n": 180,
+      "correct": 61,
+      "accuracy": 0.3388888888888889,
+      "done": 144,
+      "measured": 180,
+      "joules": 22.189549250301813,
+      "ms": 265.10934388888865,
+      "tokens": 146.24444444444444,
+      "carbon": 4.160540484431592,
+      "cpuJ": 6.842466001998019,
+      "gpuJ": 15.347083248303798,
+      "energySD": 17.12649327344416,
+      "p95Ms": 621.8977000000014,
+      "short": 44,
+      "limited": 36,
+      "rejected": 0,
+      "frontier": false,
+      "medianMs": 187.96764999999868,
+      "joulesPerCorrect": 65.47735844351354,
+      "routingMs": 1.3356277777777197,
+      "oracleAgreement": 0.07777777777777778,
+      "retries": 0,
+      "belowIdle": 0,
+      "grossJ": 25.534147914470687
+    }
+  ],
+  "target": {
+    "savingsPercent": 30,
+    "accuracyLossPoints": 2,
+    "observedSavings": -14.81113155015441,
+    "observedLoss": -7.222222222222224,
+    "met": false
+  },
+  "replay": {
+    "random": {
+      "n": 180,
+      "accuracy": 0.20555555555555555,
+      "joules": 14.05733788006987,
+      "joulesPerCorrect": 68.38704914628586
+    },
+    "oracle": {
+      "n": 180,
+      "accuracy": 0.4,
+      "joules": 5.40384632379242,
+      "joulesPerCorrect": 13.50961580948105
+    },
+    "rules": {
+      "n": 180,
+      "accuracy": 0.17222222222222222,
+      "joules": 10.812228359952403,
+      "joulesPerCorrect": 62.78068079972363
+    },
+    "ablations": {
+      "reference": {
+        "n": 180,
+        "accuracy": 0.3388888888888889,
+        "joules": 19.60131853821705,
+        "joulesPerCorrect": 57.83995634227982
+      },
+      "noRetrieval": {
+        "n": 180,
+        "accuracy": 0.2777777777777778,
+        "joules": 12.323853317849613,
+        "joulesPerCorrect": 44.36587194425861
+      },
+      "noCompression": {
+        "n": 180,
+        "accuracy": 0.3388888888888889,
+        "joules": 19.60131853821705,
+        "joulesPerCorrect": 57.83995634227982
+      },
+      "noVerifier": {
+        "n": 180,
+        "accuracy": 0.3388888888888889,
+        "joules": 19.60131853821705,
+        "joulesPerCorrect": 57.83995634227982
+      },
+      "noLearning": {
+        "n": 180,
+        "accuracy": 0.17222222222222222,
+        "joules": 10.812228359952403,
+        "joulesPerCorrect": 62.78068079972363
+      }
+    },
+    "sweep": [
+      {
+        "quality": 5,
+        "n": 180,
+        "accuracy": 0.16111111111111112,
+        "joules": 10.804710872298875,
+        "joulesPerCorrect": 67.06372265564819
+      },
+      {
+        "quality": 10,
+        "n": 180,
+        "accuracy": 0.16111111111111112,
+        "joules": 10.804710872298875,
+        "joulesPerCorrect": 67.06372265564819
+      },
+      {
+        "quality": 20,
+        "n": 180,
+        "accuracy": 0.16666666666666666,
+        "joules": 10.806918392934206,
+        "joulesPerCorrect": 64.84151035760524
+      },
+      {
+        "quality": 30,
+        "n": 180,
+        "accuracy": 0.19444444444444445,
+        "joules": 18.628682979882036,
+        "joulesPerCorrect": 95.80465532510762
+      },
+      {
+        "quality": 40,
+        "n": 180,
+        "accuracy": 0.3388888888888889,
+        "joules": 19.60131853821705,
+        "joulesPerCorrect": 57.83995634227982
+      },
+      {
+        "quality": 50,
+        "n": 180,
+        "accuracy": 0.3388888888888889,
+        "joules": 19.60131853821705,
+        "joulesPerCorrect": 57.83995634227982
+      },
+      {
+        "quality": 60,
+        "n": 180,
+        "accuracy": 0.3388888888888889,
+        "joules": 19.60131853821705,
+        "joulesPerCorrect": 57.83995634227982
+      },
+      {
+        "quality": 65,
+        "n": 180,
+        "accuracy": 0.3388888888888889,
+        "joules": 19.60131853821705,
+        "joulesPerCorrect": 57.83995634227982
+      },
+      {
+        "quality": 70,
+        "n": 180,
+        "accuracy": 0.3388888888888889,
+        "joules": 19.60131853821705,
+        "joulesPerCorrect": 57.83995634227982
+      },
+      {
+        "quality": 75,
+        "n": 180,
+        "accuracy": 0.3388888888888889,
+        "joules": 19.60131853821705,
+        "joulesPerCorrect": 57.83995634227982
+      },
+      {
+        "quality": 80,
+        "n": 180,
+        "accuracy": 0.3388888888888889,
+        "joules": 19.60131853821705,
+        "joulesPerCorrect": 57.83995634227982
+      },
+      {
+        "quality": 85,
+        "n": 180,
+        "accuracy": 0.3388888888888889,
+        "joules": 19.60131853821705,
+        "joulesPerCorrect": 57.83995634227982
+      },
+      {
+        "quality": 90,
+        "n": 180,
+        "accuracy": 0.3388888888888889,
+        "joules": 19.60131853821705,
+        "joulesPerCorrect": 57.83995634227982
+      },
+      {
+        "quality": 95,
+        "n": 180,
+        "accuracy": 0.3388888888888889,
+        "joules": 19.60131853821705,
+        "joulesPerCorrect": 57.83995634227982
+      }
+    ]
+  },
+  "paired": {
+    "small": {
+      "items": 180,
+      "draws": 5000,
+      "deltaAccuracyPP95": [
+        12.222222222222221,
+        26.11111111111111
+      ],
+      "energySavingsPct95": [
+        -306.0161872754484,
+        -210.27011013090774
+      ]
+    },
+    "large": {
+      "items": 180,
+      "draws": 5000,
+      "deltaAccuracyPP95": [
+        3.3333333333333335,
+        11.666666666666666
+      ],
+      "energySavingsPct95": [
+        -24.92291253316501,
+        -5.673697707986958
+      ]
+    },
+    "rag": {
+      "items": 180,
+      "draws": 5000,
+      "deltaAccuracyPP95": [
+        9.444444444444445,
+        22.77777777777778
+      ],
+      "energySavingsPct95": [
+        -301.9840469542749,
+        -216.54006196543395
+      ]
+    },
+    "largeRag": {
+      "items": 180,
+      "draws": 5000,
+      "deltaAccuracyPP95": [
+        0,
+        0
+      ],
+      "energySavingsPct95": [
+        -21.46932922306064,
+        -7.751984468713302
+      ]
+    },
+    "compress": {
+      "items": 180,
+      "draws": 5000,
+      "deltaAccuracyPP95": [
+        10,
+        23.88888888888889
+      ],
+      "energySavingsPct95": [
+        -316.1820075053706,
+        -224.34164452386503
+      ]
+    },
+    "largeCompress": {
+      "items": 180,
+      "draws": 5000,
+      "deltaAccuracyPP95": [
+        0,
+        5.555555555555555
+      ],
+      "energySavingsPct95": [
+        -24.172603601190666,
+        -7.574766826873969
+      ]
+    }
+  },
+  "matrixHash": "f2e9705e4f11ad6aec7f527508838435964acd5c0794098491d8d57e1338b5ee",
+  "adaptiveHash": "56cc8d44ee840ba56ea8db66f90fa67dbb7814a2df6a90166e7c704b9cda1d94",
+  "finished": "2026-12-22T17:33:29.233Z"
+}
