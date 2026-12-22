@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>EcoAgent · Local inference</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="shell head">
+        <a class="brand" href="#lab"><img src="/mark.svg" alt="" width="39" height="39" />EcoAgent</a>
+        <nav>
+          <a href="#lab"><i data-i="flask-conical"></i>Inference lab</a>
+          <a href="#benchmarks"><i data-i="chart-no-axes-combined"></i>Benchmarks</a>
+          <a href="#history"><i data-i="history"></i>History</a>
+        </nav>
+        <div class="system">
+          <button class="runtime" id="runtime">
+            <span class="dot"></span><span id="runtimeLabel">Connecting</span><i data-i="chevron-down"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main class="shell">
+      <section id="lab" hidden>
+        <div class="pagehead">
+          <div>
+            <h1>Inference lab</h1>
+            <p>Run a prompt locally and see how EcoAgent routes it within your budgets.</p>
+          </div>
+          <button class="secondary" id="corpus"><i data-i="book-open"></i>Knowledge base</button>
+        </div>
+        <div class="workspace">
+          <article class="composer">
+            <div class="between">
+              <h2><i data-i="square-terminal"></i>Prompt</h2>
+              <div class="select">
+                <i data-i="workflow"></i
+                ><select id="policy" aria-label="Routing strategy">
+                  <option value="eco">Auto routing</option>
+                  <option value="small">Small LLM</option>
+                  <option value="large">Large LLM</option>
+                  <option value="rag">Retrieval</option>
+                  <option value="compress">Compression</option></select
+                ><i data-i="chevron-down"></i>
+              </div>
+            </div>
+            <div class="entry">
+              <textarea
+                id="query"
+                maxlength="6000"
+                aria-label="Prompt"
+                placeholder="Ask a question or describe a task…"
+              ></textarea>
+              <div class="between">
+                <button id="addContext"><i data-i="paperclip"></i><span>Add context</span></button
+                ><span id="count" class="mono">0 / 6,000</span>
+              </div>
+            </div>
+            <div class="examples" id="examples"></div>
+            <button id="run" class="primary" disabled>
+              <i data-i="play"></i>Run inference <kbd>Ctrl ↵</kbd>
+            </button>
+          </article>
+          <article class="map">
+            <div class="between">
+              <h2><i data-i="git-fork"></i>Routing map</h2>
+              <span id="phase"><b></b>Standby</span>
+            </div>
+            <div class="network" id="network">
+              <svg
+                class="wires"
+                viewBox="0 0 500 300"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+                id="wires"
+              ></svg>
+              <div class="hub">
+                <div class="halo">
+                  <div class="core">
+                    <svg viewBox="0 0 44 44" width="52" height="52" fill="none" aria-hidden="true">
+                      <path
+                        d="M11 29C6 14 24 16 33 9c1 17-4 25-18 23 3-7 10-9 14-17-5 6-14 7-18 14Z"
+                        fill="currentColor"
+                      />
+                      <path
+                        d="M10.5 35Q14 27 21 23"
+                        stroke="currentColor"
+                        stroke-width="2.2"
+                        stroke-linecap="round"
+                      />
+                    </svg>
+                  </div>
+                </div>
+                <strong>EcoAgent</strong>
+              </div>
+              <div class="routes" id="routes"></div>
+            </div>
+          </article>
+        </div>
+        <div id="result" hidden></div>
+        <article class="budgets">
+          <div class="between">
+            <h2><i data-i="sliders-horizontal"></i>Resource budgets</h2>
+            <div class="actions">
+              <button id="reset"><i data-i="rotate-ccw"></i>Reset</button
+              ><button id="advanced"><i data-i="settings-2"></i>Advanced</button>
+            </div>
+          </div>
+          <div id="controls"></div>
+        </article>
+        <div class="footnote">
+          <span><i data-i="lock-keyhole"></i>Prompts and results stay on this device</span
+          ><button id="about">How routing works<i data-i="arrow-up-right"></i></button>
+        </div>
+      </section>
+      <section id="benchmarks" hidden>
+        <div class="pagehead">
+          <div>
+            <h1>Benchmarks</h1>
+            <p>Compare EcoAgent with four fixed policies on the same questions.</p>
+          </div>
+          <button id="newBench" class="primary"><i data-i="play"></i>Run benchmark</button>
+        </div>
+        <div id="progress" hidden></div>
+        <div id="report"></div>
+      </section>
+      <section id="history" hidden>
+        <div class="pagehead">
+          <div>
+            <h1>Run history</h1>
+            <p>Review local queries, measurements and routing decisions.</p>
+          </div>
+          <a class="secondary" href="/api/history.csv" download="EcoAgent-history.csv"
+            ><i data-i="download"></i>Export CSV</a
+          >
+        </div>
+        <div id="log"></div>
+      </section>
+    </main>
+    <dialog id="modal">
+      <div class="between">
+        <h2 id="modalTitle"></h2>
+        <button class="icon" id="close" aria-label="Close"><i data-i="x"></i></button>
+      </div>
+      <div id="modalBody"></div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>
