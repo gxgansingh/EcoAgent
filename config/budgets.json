@@ -1,0 +1,41 @@
+{
+  "profiles": {
+    "Eco": {
+      "tokens": 768,
+      "joules": 75,
+      "carbon": 15,
+      "latency": 2500,
+      "quality": 65,
+      "maxOutput": 96,
+      "intensity": 675
+    },
+    "Balanced": {
+      "tokens": 1024,
+      "joules": 250,
+      "carbon": 40,
+      "latency": 5000,
+      "quality": 75,
+      "maxOutput": 192,
+      "intensity": 675
+    },
+    "Quality": {
+      "tokens": 4096,
+      "joules": 600,
+      "carbon": 120,
+      "latency": 15000,
+      "quality": 90,
+      "maxOutput": 512,
+      "intensity": 675
+    }
+  },
+  "limits": {
+    "input": 4000,
+    "output": 512,
+    "timeoutMs": 60000,
+    "requestsPerMinute": 30,
+    "sessionJ": 20000,
+    "retentionDays": 30
+  },
+  "compression": { "minimumTokens": 48, "minimumSavings": 12 },
+  "target": { "savingsPercent": 30, "accuracyLossPoints": 2 }
+}
