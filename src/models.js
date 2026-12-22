@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
-import { statSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { createReadStream, statSync } from 'node:fs'
 
 export const root = fileURLToPath(new URL('../', import.meta.url))
 export const models = {
@@ -24,3 +25,15 @@ export const models = {
 export const modelPath = (model) => join(root, 'models', model.file)
 export const installed = (model) =>
   statSync(modelPath(model), { throwIfNoEntry: false })?.size === model.bytes
+
+export async function digest(path) {
+  const hash = createHash('sha256')
+  for await (const bytes of createReadStream(path)) hash.update(bytes)
+  return hash.digest('hex')
+}
+export async function verify(model) {
+  if (!installed(model) || (await digest(modelPath(model))) !== model.sha256)
+    throw Error(
+      'Missing or invalid model: ' + model.name + '. Verify the file before running npm run models.'
+    )
+}
