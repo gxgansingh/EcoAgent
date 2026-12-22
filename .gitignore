@@ -11,3 +11,6 @@ EcoAgent-Project.zip
 *.log
 .env
 .qa/
+!storage/benchmarks/v4/
+storage/benchmarks/v4/*
+!storage/benchmarks/v4/20261222T171559097Z/
