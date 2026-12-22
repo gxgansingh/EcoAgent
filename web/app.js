@@ -632,8 +632,9 @@ function plot(summary) {
   if (!points.length)
     return '<p>No complete policies have both energy readings. Review the meter status or adjust budgets.</p>'
   const max = Math.max(1, Math.ceil((Math.max(...points.map((p) => p.joules)) * 1.1) / 5) * 5)
+  const top = Math.min(100, Math.max(10, Math.ceil(Math.max(...points.map((p) => p.accuracy)) * 11) * 10))
   const x = (p) => 54 + (535 * p.joules) / max,
-    y = (p) => 276 - 240 * p.accuracy
+    y = (p) => 276 - (240 * p.accuracy * 100) / top
   let parts = ''
   for (let i = 0; i <= 5; i++) {
     const cy = 276 - i * 48,
@@ -644,7 +645,7 @@ function plot(summary) {
       'H589"/><text x="44" y="' +
       (cy + 4) +
       '" text-anchor="end">' +
-      i * 20 +
+      (i * top) / 5 +
       '%</text>' +
       '<text x="' +
       cx +
@@ -747,6 +748,7 @@ function comparisonChart(values, learn = false) {
 }
 function diagnostics(r) {
   const { target: t, router: m, repeatability: cv, replay: sim } = r
+  const sample = r.repeatStats
   const titles = {
     reference: 'Full routing policy',
     noRetrieval: 'Without retrieval',
@@ -813,7 +815,12 @@ function diagnostics(r) {
         ' repeated probes. ' +
         (cv.pass
           ? 'Below the 10% limit.'
-          : 'Above the 10% limit. Treat energy comparisons as exploratory.')) +
+          : 'At or above the 10% limit. Treat energy comparisons as exploratory.')) +
+    (sample?.pairs
+      ? '</p><p>Separate repeat study · ' + format(sample.calls) + ' calls on ' + sample.questions +
+        ' questions. Median energy variation was ' + percent(sample.medianCV) + '. ' +
+        sample.atLimit + ' of ' + sample.pairs + ' question-policy pairs reached or exceeded 10%.'
+      : '') +
     '</p><p>Idle power · CPU ' +
     format(r.idle.cpuW, 2) +
     ' W · GPU ' +
@@ -894,6 +901,32 @@ async function switchRouter(id, shown) {
   reportView(shown)
   toast('Active router · ' + state.router.version)
 }
+function runScope(r) {
+  const train = r.router?.learningCurve?.at(-1)?.questions
+  const validation = r.router?.baseline?.n
+  const test = r.questions
+  const split = train && validation
+    ? '<strong>' + format(train + validation + test) + ' questions</strong> · ' +
+      format(train) + ' training · ' + format(validation) + ' validation · '
+    : ''
+  return split + format(test) + ' held out · ' + r.repeats + (r.repeats === 1 ? ' pass' : ' passes') +
+    ' · ' + format(r.sampleCount) + ' test results'
+}
+function datasetComparison(r) {
+  if (r.options?.suite !== 'public') return ''
+  const names = { gsm8k: 'GSM8K', mmlu: 'MMLU', hotpotqa: 'HotpotQA' }
+  return '<h3>Correct answers on held-out questions</h3>' +
+    wrapTable(
+      ['Dataset', 'EcoAgent', 'Direct 4B', 'Difference'],
+      Object.entries(r.byDataset).map(([key, group]) => {
+        const a = group.find((s) => s.policy === 'eco')
+        const b = group.find((s) => s.policy === 'large')
+        const delta = a.correct - b.correct
+        return tr([names[key] || esc(key), a.correct + ' / ' + a.n, b.correct + ' / ' + b.n,
+          (delta > 0 ? '+' : '') + delta])
+      })
+    )
+}
 function reportView(id) {
   const r = reportList.find((r) => r.id === id) || reportList[0]
   if (!r)
@@ -905,6 +938,10 @@ function reportView(id) {
   const a = rows.find((s) => s.policy === 'eco'),
     b = rows.find((s) => s.policy === 'large')
   const diff = a.joules != null && b.joules && !a.rejected && !b.rejected ? 1 - a.joules / b.joules : null
+  const pdfs = (r.pdfs || []).map((file) =>
+    '<a href="/export/' + r.id + '/' + esc(file) + '" download>' + icon('download') +
+    (file.includes('Benchmark') ? 'Benchmark report' : 'Technical guide') + ' (PDF)</a>'
+  ).join('')
   const links = [
     'GreenAgentBench.csv',
     'GreenAgentBench.jsonl',
@@ -939,18 +976,14 @@ function reportView(id) {
             '>' +
             date(s.started) +
             (s.protocol >= 4
-              ? ' · ' + (s.options.suite === 'public' ? 'Public' : 'Local') + ' · v' + s.protocol
+              ? ' · ' + (s.options.suite === 'public' ? 'Public' : 'Local') +
+                (s.protocol >= 5 ? ' · Python · Protocol ' : ' · Archive v') + s.protocol
               : ' · Archive v3') +
             '</option>'
         )
         .join('') +
-      '</select><p>' +
-      r.questions +
-      ' questions · ' +
-      r.repeats +
-      (r.repeats === 1 ? ' pass · ' : ' passes · ') +
-      r.sampleCount +
-      ' scored runs</p></div>' +
+      '</select>' + (pdfs ? '<div class="report-pdfs">' + pdfs + '</div>' : '') +
+      '<p>' + runScope(r) + '</p></div>' +
       '<div class="comparison"><article><h2>' +
       icon('chart-scatter') +
       'Accuracy and energy</h2>' +
@@ -960,7 +993,7 @@ function reportView(id) {
         .filter((s) => s.frontier)
         .map((s) => badge(s.policy))
         .join('') +
-      '</div></article>' +
+      '</div>' + datasetComparison(r) + '</article>' +
       '<article><h2>' +
       icon('leaf') +
       'EcoAgent results</h2>' +
@@ -968,15 +1001,16 @@ function reportView(id) {
         ['Exact match', percent(a.accuracy)],
         ['Energy / query', format(a.joules, 2) + ' J']
       ]) +
-      '<p>' +
+      '<p>EcoAgent answered ' + a.correct + ' of ' + a.n + ' correctly. Direct 4B answered ' +
+      b.correct + ' correctly. ' +
       (diff == null
         ? 'Comparison unavailable. Check the sensors and rejected requests.'
-        : percent(Math.abs(diff)) +
+        : 'EcoAgent used ' + percent(Math.abs(diff)) +
           (diff >= 0 ? ' less' : ' more') +
-          ' energy per query than the fixed large model in this experiment.') +
+          ' energy per query than direct 4B.') +
       '</p>' +
       (r.protocol >= 4 && !r.repeatability.pass
-        ? '<p class="warn">Exploratory result · ' +
+        ? '<p class="warn">Exploratory energy comparison · ' +
           (r.repeatability.cv == null
             ? 'probe incomplete'
             : percent(r.repeatability.cv) + ' probe variation') +
@@ -1003,7 +1037,20 @@ function reportView(id) {
       a.short +
       ' of ' +
       a.n +
-      ' adaptive runs had short measurement windows. Repeated passes share questions.</p></article></div>' +
+      ' adaptive runs had short measurement windows.' +
+      (r.repeats > 1 ? ' Repeated passes share questions.' : '') + '</p>' +
+      (r.target?.met != null && paired
+        ? '<h3>Energy target ' + (r.target.met ? 'met' : 'missed') + '</h3><p>The target was ' +
+          r.target.savingsPercent + '% less energy per query with at most ' +
+          r.target.accuracyLossPoints + ' percentage points of accuracy loss. The 95% interval for savings was ' +
+          interval(paired.energySavingsPct95) + '%.</p>'
+        : '') +
+      (diff != null && a.joulesPerCorrect != null && b.joulesPerCorrect != null
+        ? '<h3>Energy per correct answer</h3><p>' + format(a.joulesPerCorrect, 2) +
+          ' J for EcoAgent vs. ' + format(b.joulesPerCorrect, 2) +
+          ' J for direct 4B, including the energy used by unsuccessful attempts.</p>'
+        : '') +
+      '</article></div>' +
       '<article class="spaced"><h2>Policy comparison</h2>' +
       wrapTable(
         [
@@ -1059,6 +1106,7 @@ function reportView(id) {
       esc(r.hardware.devices.join(', ')) +
       ' · ' +
       esc(r.hardware.backend) +
+      (r.hardware.python ? ' · Python ' + esc(r.hardware.python) : '') +
       '</p><p>' +
       esc(r.hardware.meters.cpu) +
       ' · ' +
@@ -1072,7 +1120,10 @@ function reportView(id) {
       r.calibration +
       ' calibration runs · Quality target ' +
       r.budget.quality +
-      '%</p><p>' +
+      '%' +
+      (r.total ? '</p><p>' + format(r.total) + ' fixed requests · ' + format(a.n) +
+        ' adaptive requests · ' + format(r.total + a.n) + ' total' : '') +
+      '</p><p>' +
       r.budget.tokens +
       ' total tokens · ' +
       r.budget.maxOutput +
