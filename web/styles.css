@@ -1310,3 +1310,57 @@ progress {
     align-self: stretch;
   }
 }
+#preset {
+  background: #f3f8f4;
+  color: #166148;
+  border: 1px solid #d4e7db;
+  font-size: 13px;
+  font-weight: 750;
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+.actions,
+.downloads {
+  flex-wrap: wrap;
+}
+.select select {
+  max-width: 100%;
+}
+.distribution {
+  grid-template-columns: 145px minmax(18px, 1fr) 32px;
+}
+@media (max-width: 580px) {
+  #preset {
+    padding: 6px;
+    font-size: 12px;
+  }
+  .budgets > .between {
+    gap: 14px;
+  }
+  .select {
+    min-width: 0;
+  }
+  .distribution {
+    gap: 6px;
+  }
+}
+.legend-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+#report article,
+.comparison > * {
+  min-width: 0;
+}
+#report p,
+.downloads a {
+  overflow-wrap: anywhere;
+}
+#report .warn {
+  margin: 12px 0;
+}
+#report .actions:empty {
+  display: none;
+}
