@@ -1,0 +1,13 @@
+node_modules/
+models/
+storage/*
+!storage/benchmarks/
+storage/benchmarks/*
+!storage/benchmarks/v3/
+storage/benchmarks/v3/*
+!storage/benchmarks/v3/20261217T211148659Z/
+!storage/benchmarks/v3/20261217T211337312Z/
+EcoAgent-Project.zip
+*.log
+.env
+.qa/
