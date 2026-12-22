@@ -1,8 +1,8 @@
 # EcoAgent
 
-EcoAgent is an independent project for running language models locally within token, energy, carbon and latency budgets. It uses Qwen3 0.6B for direct answers, retrieval and extractive prompt compression, and Qwen3 4B Instruct for harder tasks. The dashboard shows why each route was selected and compares exact-match accuracy with measured CPU and GPU energy.
+EcoAgent routes local inference between two quantized language models, with optional retrieval and prompt compression. It estimates quality, energy and latency before choosing a route. The dashboard shows the decision, costs for all attempts and the evidence used to answer the question.
 
-[Technical guide (PDF)](output/pdf/EcoAgent-Technical-Guide.pdf) · [Measurement protocol](docs/PROTOCOL.md) · [Benchmark results](docs/RESULTS.md)
+[Benchmark report (PDF)](output/pdf/EcoAgent-Benchmark-Report.pdf) · [Current measurements](docs/RESULTS.md) · [Evaluation protocol](docs/PROTOCOL.md) · [Local safeguards](docs/SAFEGUARDS.md) · [Archived v3 technical guide](output/pdf/EcoAgent-Technical-Guide.pdf)
 
 ## Start EcoAgent
 
@@ -25,24 +25,48 @@ npm.cmd start
 
 The model command retrieves 2.89 GB of pinned GGUF weights from Hugging Face and verifies SHA-256. Repeat it after an interrupted transfer to resume. Inference, fonts, icons, history and the knowledge base work offline once setup is complete. There are no API keys or cloud model calls.
 
-Windows defaults to Vulkan. A separate process probes the device list before the engine starts and selects the NVIDIA device where possible. To override this, set `$env:ECO_BACKEND` to `'cpu'`, `'vulkan'` or `'cuda'` before starting. A machine with unsupported sensors can still run inference. Missing CPU or GPU measurements leave total energy and CO₂e blank and exclude the affected policy from the frontier. Check **Local models** and `npm.cmd run doctor` before collecting data.
+Windows defaults to Vulkan. A separate process probes the device list before the engine starts and selects the NVIDIA device where possible. To override this, set `$env:ECO_BACKEND` to `'cpu'`, `'vulkan'` or `'cuda'` before starting. A machine with unsupported sensors can still run inference. Missing CPU or GPU measurements leave total energy and CO₂ blank and exclude the affected policy from the frontier. Check **Local models** and `npm.cmd run doctor` before collecting data.
 
-## Check the routing decisions
+## Try the inference lab
 
-1. Select **Quick fact** and run it. Expand **Routing decision** to show the token counts, predicted costs and selected model. Use the thumbs to update the quality estimate for that task and route.
-2. Select **Reasoning**. The 4B model should handle this example with the default budgets and fresh lab history. Reduce the energy budget to 50 J and rerun. Inspect the fallback decision. The small model can make arithmetic mistakes.
-3. Reset the budgets. Choose **Local RAG**, run it and open the source underneath the response. The fictional Kestrel fieldwork record lists 32 panels.
-4. Choose **Compression**, inspect the attached passage with **Add context**, then run it to see how many input tokens were removed. A shorter passage can omit evidence.
-5. Type 1 into the token limit, then run the prompt. The planner rejects it before decoding. Reset to restore the defaults.
-6. Open **Benchmarks**, select the calibrated experiment and compare points on the frontier. Expand the task breakdown and uncertainty sections. Download the CSV or JSONL to inspect individual answers. **History** contains the latest 200 lab queries.
+Select a profile, then adjust individual limits as needed. Settings come from [the budget configuration](config/budgets.json). The quality target guides selection. Energy and latency forecasts can differ from actual usage.
 
-## Reproduce the benchmarks
+| Profile | Total tokens | Output tokens | Energy | CO₂ | Time | Quality target |
+|---|---:|---:|---:|---:|---:|---:|
+| Eco | 768 | 96 | 75 J | 15 mg | 2.5 s | 65% |
+| Balanced | 1,024 | 192 | 250 J | 40 mg | 5 s | 75% |
+| Quality | 4,096 | 512 | 600 J | 120 mg | 15 s | 90% |
 
-- Read [the experiment report](docs/RESULTS.md) and [the protocol](docs/PROTOCOL.md).
-- With the server running, `npm.cmd run compare` executes a three-pass uncalibrated run followed by the calibrated run. Both use seed 42. Avoid other GPU work during collection.
-- For a single evaluation, use **Run benchmark** in the dashboard. For a standalone CLI experiment, stop the server first and run `npm.cmd run bench -- --repeats 3 --seed 42 --intensity 500`. Add `--no-learning` to omit calibration.
-- Run `npm.cmd test` for the offline unit suite. Run `npm.cmd run audit:results` to check current protocol logs, question and corpus hashes, scoring, cost arithmetic and summaries. A changed dataset or knowledge base will cause the original experiment audit to fail by design.
-- With the server idle, unmodified lab feedback and Chrome installed, run `npm.cmd run test:ui`. This records five example lab queries and checks the live interface and downloads. It expects a completed benchmark and the original example corpus.
+1. Run **Quick fact**. Expand **Routing decision** and compare the token counts, cost forecasts and eligibility of each route. The displayed saving is a prediction. Only the chosen route runs.
+2. Select **Quality** and run **Reasoning**. Lower the energy budget and compare the alternatives. The router warns when none of the affordable options meets the quality target.
+3. Reset the budgets and run **Local RAG**. Open the source to check the Kestrel field record. **Compression** loads a longer passage and explicitly selects the compact small-model route. Adaptive routing requires evidence of net savings before enabling compression.
+4. Try a one-token budget or a request to ignore the resource limits. The planner rejects an infeasible route and the input guard blocks attempts to override settings.
+5. Open **Benchmarks** for measured comparisons, exact-match scores, Pareto points, replay estimates and reliability checks. Activate an approved profile with **Use this router**. **Restore previous router** returns to the prior version. Rules remain active until you select a version.
+6. **Advanced** controls the quality threshold, grid intensity, output allowance, verification and optional five-minute cache. **History** shows recent requests and exports metrics without prompt or answer text.
+
+## Reproduce an experiment
+
+To check the included results without loading the models, run the first two commands. Fetch the optional public datasets and rerun the audit to rescore individual answers against the original references.
+
+```powershell
+npm.cmd test
+npm.cmd run audit:results
+npm.cmd run datasets
+npm.cmd run audit:results
+```
+
+For a fresh experiment, close the inference server and any other GPU workloads. Start on mains power, keep one power mode and let the device settle. The first command checks energy repeatability. The second runs the public experiment. Each evaluation writes its own timestamped folder under `storage/benchmarks/v4/`.
+
+```powershell
+npm.cmd run stability
+npm.cmd run bench -- --suite public --size 300 --seed 42 --max-output 24
+```
+
+- For the built-in 80-item suite, run `npm.cmd run bench`. For a shorter public test, use `--suite public --size 10`. Size is per dataset and must be a multiple of five.
+- Add `--reasoning --max-output 192` to allow arithmetic working. This is a separate experiment with a larger output budget. Use `--repeats 3` to repeat the entire held-out set, `--no-learning` to retain rules or `--no-verifier` to disable retries.
+- Resume an interrupted run with `npm.cmd run bench -- --resume RUN_ID`. Replace RUN_ID with the folder name. The same device, datasets and model fingerprints are required. Completed reports are immutable.
+- For a separate three-pass sample, use `npm.cmd run repeat -- --run RUN_ID` after the main evaluation. The sample stays outside the main estimates. The dashboard can also launch full evaluations while the lab is idle.
+- With Chrome installed, start the server with `$env:ECO_LAB_DB='.qa/test.sqlite'` after creating the .qa folder. Run `npm.cmd run test:ui` from a second terminal with a fresh history and the default rules. This test submits prompts, rates responses and checks the layout, exports, safeguards and cache.
 
 ## Project map
 
@@ -52,10 +76,12 @@ Windows defaults to Vulkan. A separate process probes the device list before the
 | `src/retrieval.js` and `knowledge/` | BM25 search and sentence selection. Add .md or .txt files and restart to reindex |
 | `src/policy.js` and `src/agent.js` | Routing, estimates, learning and budget checks |
 | `src/energy.js` | CPU energy counter and sampled NVIDIA power |
-| `src/benchmark.js` and `data/` | Evaluation, exact match, Pareto filtering and paired bootstrap |
+| `src/suite.js`, `src/matrix.js` and `src/study.js` | Dataset splits, fixed strategies, checkpoints and live evaluation |
+| `src/analysis.js`, `src/benchmark.js` and `src/registry.js` | Fitting, validation, Pareto comparisons, ablations and rollback |
+| `src/guards.js` and `src/lab.js` | Input checks, redaction, session limits and optional cache |
 | `src/server.js`, `src/store.js` and `web/` | Loopback HTTP app, SQLite history and local dashboard |
-| `storage/benchmarks/v3/` | Per-experiment reports, calibration data and GreenAgentBench exports |
+| `storage/benchmarks/` | v4 measurements and archived v3 experiments |
 
-**Privacy.** The server binds to 127.0.0.1. Anyone with local machine access can potentially read local data. Lab queries, supplied passages and model answers are stored unencrypted in `storage/lab.sqlite`. This database is excluded from the portable archive. Logs can contain retrieved text, so inspect them before sharing. Avoid publishing confidential material.
+**Privacy.** EcoAgent is a single-user loopback application. The local SQLite history is unencrypted. Pattern matching masks common identifiers but can miss sensitive text. Treat the knowledge folder and history as private. The portable archive excludes lab history, downloaded weights, cached dataset contents and active personal settings. See [local safeguards](docs/SAFEGUARDS.md) for retention and access details.
 
 **Provenance.** Model quantizations are [Qwen3 0.6B](https://huggingface.co/unsloth/Qwen3-0.6B-GGUF) and [Qwen3 4B Instruct 2507](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF). The local engine uses [node-llama-cpp](https://node-llama-cpp.withcat.ai/). Model and library licenses remain with their respective authors. The portable archive downloads weights separately.
