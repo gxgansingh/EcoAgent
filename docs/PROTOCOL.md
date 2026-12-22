@@ -50,4 +50,4 @@ The learning curve varies the number of training questions while keeping the val
 - The Pareto frontier excludes any policy with missing combined energy or rejected items. A point is dominated if another uses no more energy and has at least equal accuracy with a strict improvement in one dimension. Joules per correct answer divide total measured energy by the number correct.
 - The report includes mean and sample standard deviation of energy, latency median and 95th percentile, tokens, route agreement with the oracle and planning time. Paired bootstrap intervals average passes by question before 5,000 seeded question-level draws. They capture variation in question composition and exclude meter calibration uncertainty.
 
-[Historical results](RESULTS.md) · [Reproduction commands](../README.md)
+[Python benchmark results](RESULTS.md) · [Protocol 4 archive](RESULTS-v4.md) · [Reproduction commands](../README.md)
