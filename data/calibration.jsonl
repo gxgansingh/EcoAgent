@@ -1,0 +1,10 @@
+{"id":"calibration-01","category":"qa","query":"Which planet is closest to the Sun?","answers":["Mercury"]}
+{"id":"calibration-02","category":"qa","query":"What is the capital of Italy?","answers":["Rome"]}
+{"id":"calibration-03","category":"qa","query":"What day does the Cedarbrook repair café open?","answers":["Thursday"]}
+{"id":"calibration-04","category":"qa","query":"How many acoustic sensors did the Juniper survey use?","answers":["14","fourteen"]}
+{"id":"calibration-05","category":"reasoning","query":"If eight notebooks each cost 12 rupees, what is the total cost in rupees?","answers":["96"]}
+{"id":"calibration-06","category":"reasoning","query":"A bus travels 180 km in 3 hours. Calculate the average speed in km/h.","answers":["60"]}
+{"id":"calibration-07","category":"choice","query":"Which is a fossil fuel? A) Wind B) Coal C) Sunlight D) Tides","answers":["B"]}
+{"id":"calibration-08","category":"choice","query":"Which number is prime? A) 12 B) 21 C) 29 D) 33","answers":["C"]}
+{"id":"calibration-09","category":"qa","query":"In which month did the coding workshop take place?","context":"The auditorium opened in March. The coding workshop took place in June. The lunch menu changed in May. Registration was free. The speaker came from Kochi. A closing concert followed.","answers":["June"]}
+{"id":"calibration-10","category":"qa","query":"How many bicycles were repaired at the event?","context":"The volunteers worked in four teams. They checked 60 bicycles. They repaired 19 bicycles at the event. The queue peaked around noon. Twenty helmets were collected. The workshop closed at 5 pm.","answers":["19"]}
