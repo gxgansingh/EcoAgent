@@ -49,6 +49,17 @@ function nvidia() {
     val = [null]
   check(lib.func('int nvmlDeviceGetHandleByIndex_v2(uint32_t, _Out_ void **)')(0, handle))
   const close = lib.func('int nvmlShutdown()')
+  let counter
+  try {
+    const energy = lib.func('int nvmlDeviceGetTotalEnergyConsumption(void *, _Out_ uint64_t *)')
+    counter = () => {
+      check(energy(handle[0], val))
+      return Number(val[0]) / 1000
+    }
+    counter()
+  } catch {
+    counter = null
+  }
   try {
     // Field 186 is instantaneous GPU power. The cumulative counter updates too
     // slowly for short decodes on some laptop drivers. Integrate measured W.
@@ -62,12 +73,13 @@ function nvidia() {
       return field.readUInt32LE(32) / 1000
     }
     read()
-    return { source: 'NVML instantaneous power', power: true, read, close }
+    return { source: 'NVML instantaneous power', power: true, read, counter, close }
   } catch {
     const readPower = lib.func('int nvmlDeviceGetPowerUsage(void *, _Out_ uint32_t *)')
     return {
       source: 'NVML averaged power',
       power: true,
+      counter,
       close,
       read() {
         check(readPower(handle[0], val))
@@ -114,6 +126,14 @@ export function createMeter(
       gpu.close?.()
     },
     start() {
+      const counter = () => {
+        try {
+          return gpu.counter?.()
+        } catch {
+          return null
+        }
+      }
+      const counter0 = counter()
       const c0 = sample(cpu),
         g0 = sample(gpu)
       const t0 = performance.now()
@@ -136,14 +156,24 @@ export function createMeter(
         if (finish) clearInterval(timer)
         const cpuJ = counterDelta(cpu, c0, sample(cpu))
         if (gpu.power) integrate()
-        const gpuJ = gpu.power
+        const integralJ = gpu.power
           ? invalid || integral <= 0
             ? null
             : integral
           : counterDelta(gpu, g0, sample(gpu))
         const ms = performance.now() - t0
+        // Reject stale or discontinuous counter jumps on drivers with coarse refresh.
+        const counterJ = counterDelta(gpu, counter0, counter())
+        const useCounter =
+          ms >= 1000 &&
+          counterJ != null &&
+          (integralJ == null || Math.abs(counterJ - integralJ) <= 0.25 * integralJ)
+        const gpuJ = useCounter ? counterJ : integralJ
         return {
           ms,
+          gpuMethod: useCounter ? 'NVML energy counter' : gpu.source,
+          integralJ,
+          counterJ,
           cpuJ,
           gpuJ,
           gpuSamples: samples,
@@ -160,4 +190,49 @@ export async function checkMeter(meter) {
   const end = meter.start()
   await sleep(600)
   return end(true)
+}
+
+export async function measureIdle(meter, count = 9, duration = 600) {
+  // Allow the accelerator to settle after loading or a previous batch.
+  await sleep(4500)
+  const samples = []
+  for (let i = 0; i < count; i++) {
+    const read = meter.start()
+    await sleep(duration)
+    samples.push(read(true))
+  }
+  const medianWatts = (key) => {
+    const values = samples
+      .filter((v) => v[key] != null)
+      .map((v) => (1000 * v[key]) / v.ms)
+      .sort((a, b) => a - b)
+    return values.length > count / 2 ? values[Math.floor(values.length / 2)] : null
+  }
+  return {
+    cpuW: medianWatts('cpuJ'),
+    gpuW: medianWatts('gpuJ'),
+    samples,
+    timestamp: new Date().toISOString()
+  }
+}
+
+export function subtractIdle(raw, idle) {
+  if (!idle) return { ...raw, grossJ: raw.joules, accounting: 'gross' }
+  const cpu = raw.cpuJ == null || idle.cpuW == null ? null : raw.cpuJ - (idle.cpuW * raw.ms) / 1000
+  const gpu = raw.gpuJ == null || idle.gpuW == null ? null : raw.gpuJ - (idle.gpuW * raw.ms) / 1000
+  const cpuJ = cpu == null ? null : Math.max(0, cpu)
+  const gpuJ = gpu == null ? null : Math.max(0, gpu)
+  return {
+    ...raw,
+    grossJ: raw.joules,
+    grossCpuJ: raw.cpuJ,
+    grossGpuJ: raw.gpuJ,
+    cpuJ,
+    gpuJ,
+    joules: cpuJ == null || gpuJ == null ? null : cpuJ + gpuJ,
+    belowIdle: cpu < 0 || gpu < 0,
+    idleCpuW: idle.cpuW,
+    idleGpuW: idle.gpuW,
+    accounting: 'net'
+  }
 }
