@@ -1,0 +1,28 @@
+# Local safeguards
+
+EcoAgent serves one trusted user on a single machine. Anyone able to connect locally can use its API and view the local corpus. Keep it bound to 127.0.0.1 and avoid port forwarding or public tunnels. A separate OS account and private project directory are needed for another user. There is no multi-user authorization layer.
+
+| Area | Implementation | Check |
+|---|---|---|
+| Prompt handling | Normalizes control characters, removes comments, rejects common role overrides, escapes model control tokens and keeps settings in code | Hidden and visible override tests |
+| Personal information | Masks common contact details, identifiers and key patterns before storing interactive text. The history CSV omits the text | Redaction and CSV tests |
+| Model authority | Only the six fixed strategies and the adaptive selector are valid. Neither model receives tools for shell, file writes or networking | Unsupported policy and file-operation requests |
+| Model and data integrity | Pinned GGUF revisions and hashes, local dataset fingerprints, dependency lockfile and startup verification | Digest failures, dataset checks and npm audit |
+| Router integrity | Training uses labelled examples. Validation compares exact match and then energy. The registry rebuilds from the saved fixed runs before activation | Incorrect training labels and held-out label mutations |
+| Consumption | Per-call input limit of 4,000 tokens, output limit of 512, timeout up to 60 seconds, one retry, 30 submissions per minute and 20 kJ gross energy per interactive server session | Token, latency, burst and session tests |
+| Answer quality | Flags missing evidence, uncertainty, invalid formats and repeated text. Retrieved passages are visible for inspection | Verification and no-match tests |
+| Hidden context | No credentials or private system settings enter the model instruction. Common requests for hidden prompts are refused | Extraction and role-marker tests |
+| Retrieval | Only reviewed local text and Markdown files up to 1 MiB are indexed. Symlinks and suspicious chunks are skipped. Public document search is scoped to the question | Corpus filtering and retrieval checks |
+| Output | Escaped text in the dashboard, a restrictive content policy, parameterized SQLite queries and spreadsheet formula protection | Script markup, SQL text and CSV checks |
+
+## Data lifecycle
+
+The lab stores history in `storage/lab.sqlite`. On startup and hourly while running, it removes prompt, answer, supplied context and passage text older than 30 days. History access also hides expired text immediately. Measurements, timestamps and ratings remain. Deletion is logical and backups or storage remnants may survive. Access is restricted by local OS permissions. Input patterns cannot identify every kind of personal information.
+
+Only explicit feedback changes live correctness estimates. Completed single-attempt runs also inform device speed and energy estimates. Cache hits and retries stay outside this feedback calculation. The optional cache holds up to 64 recent answers in process memory, uses hashed request keys, excludes recognized sensitive requests and clears on feedback or router changes. Benchmarks always bypass it.
+
+The HTTP rate limit applies to submitted lab and evaluation jobs. A benchmark is one explicit, bounded batch with separate energy accounting. Its individual generations retain the per-request budgets. Each batch can run thousands of calls. Use **Stop** to cancel. Limits are checked between decoding steps, so a long prompt or one token can exceed an estimate before cancellation. Missing meters leave consumption unverified and charge the interactive session its requested energy allowance.
+
+## Operational boundary
+
+Use a standard user account and grant only the minimum sensor access needed. Verify both meter sources before a study. Review local documents before adding them. The input checks reduce common risks but cannot detect every misleading instruction or establish whether a generated answer is true. Benchmark exports include generated text. Review those exports before sharing if you replace the supplied datasets or knowledge files.
