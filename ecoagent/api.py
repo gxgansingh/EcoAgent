@@ -6,18 +6,21 @@ import logging
 import re
 import threading
 from contextlib import asynccontextmanager, suppress
+from statistics import median
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 
 from .audit import Registry
-from .benchmark import Runtime, benchmark, configure, cpu, csv_text, folder, reports
+from .benchmark import Runtime, benchmark, configure, cpu, csv_text, folder, reports, valid_id
 from .data import ready, records
 from .lab import History, Lab
-from .settings import LIMITS, MODELS, PROFILES, ROOT, Invalid, Stopped, encode, safe_hit
+from .settings import LIMITS, MODELS, PROFILES, ROOT, Invalid, Stopped, encode, load, safe_hit
 
 LOG = logging.getLogger("uvicorn.error")
 WEB = ROOT / "web"
+PDF_ROOT = ROOT / "output" / "pdf"
+PDFS = ("EcoAgent-Benchmark-Report.pdf", "EcoAgent-Technical-Guide.pdf")
 ASSETS = {"index.html", "app.js", "styles.css", "mark.svg", "manrope.woff2", "plex.woff2"}
 EXPORTS = {
     "GreenAgentBench.jsonl",
@@ -29,6 +32,34 @@ EXPORTS = {
     "plan.json",
     "repeat-sample.json",
 }
+
+
+def published_pdf(run_id, name):
+    if not valid_id(run_id) or name not in PDFS:
+        return None
+    path = PDF_ROOT / run_id / name
+    if path.is_file() and not path.is_symlink() and path.resolve().parent == PDF_ROOT.resolve() / run_id:
+        return path
+    return None
+
+
+def dashboard_reports():
+    """Attach run-specific downloads and repeat diagnostics without changing the scored report."""
+    results = reports()
+    for report in results:
+        run_id = report["id"]
+        report["pdfs"] = [name for name in PDFS if published_pdf(run_id, name)]
+        if report["repeatSample"]:
+            sample = load(folder(run_id) / "repeat-sample.json")
+            cvs = [row["cv"] for row in sample["within"] if row["cv"] is not None]
+            report["repeatStats"] = {
+                "calls": len(sample["rows"]),
+                "questions": len(sample["items"]),
+                "pairs": len(cvs),
+                "medianCV": median(cvs) if cvs else None,
+                "atLimit": sum(cv >= 0.10 for cv in cvs),
+            }
+    return results
 
 
 def error(message, status):
@@ -150,13 +181,18 @@ def create_app(port=4321, runtime_factory=Runtime, history_factory=History, regi
         if name == "history.csv":
             return Response(csv_text(lab.history.rows(), False), media_type="text/csv")
         if name == "reports":
-            return await asyncio.to_thread(reports)
+            return await asyncio.to_thread(dashboard_reports)
         if name == "corpus":
             return [safe_hit(d) for d in app.state.rt.corpus]
         return error("Not found", 404)
 
     @app.get("/export/{run_id}/{name}")
     async def export(run_id: str, name: str):
+        if name in PDFS:
+            pdf = published_pdf(run_id, name)
+            if pdf is None:
+                return error("Not found", 404)
+            return FileResponse(pdf, filename=name, media_type="application/pdf")
         if name not in EXPORTS:
             return error("Not found", 404)
         path = folder(run_id) / name
