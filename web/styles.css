@@ -888,6 +888,26 @@ th {
 #progress {
   margin-bottom: 18px;
 }
+.report-head,
+.report-pdfs {
+  flex-wrap: wrap;
+}
+.report-head p {
+  flex-basis: 100%;
+  font-size: 13px;
+}
+.report-head strong {
+  color: var(--ink);
+}
+.report-pdfs {
+  display: flex;
+  gap: 8px 20px;
+  color: var(--green);
+  font-size: 13px;
+}
+.report-pdfs a:hover {
+  text-decoration: underline;
+}
 .comparison {
   display: grid;
   grid-template-columns: 1.55fr 1fr;
@@ -1154,9 +1174,6 @@ progress {
   }
   .metrics {
     grid-template-columns: 1fr 1fr;
-  }
-  .report-head {
-    flex-wrap: wrap;
   }
 }
 @media (max-width: 580px) {
