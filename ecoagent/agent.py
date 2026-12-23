@@ -4,6 +4,7 @@ import re
 import time
 import uuid
 
+from .arithmetic import calculate, final_number
 from .energy import carbon, corrected
 from .routing import exceeded, plan
 from .settings import clean, now, redact, validate
@@ -56,6 +57,7 @@ def infer(
     remaining=None,
     exam=None,
     reasoning=False,
+    optimized=False,
     index=None,
 ):
     engine = runtime.engine
@@ -65,7 +67,13 @@ def infer(
         row = base_row(req, version)
         t = time.perf_counter()
         info, selected, retry, sequences = plan(
-            req, engine, runtime.index if index is None else index, profile or {}, exam, reasoning
+            req,
+            engine,
+            runtime.index if index is None else index,
+            profile or {},
+            exam,
+            reasoning,
+            optimized,
         )
         row.update(info, routingMs=(time.perf_counter() - t) * 1000)
         last = -1
@@ -105,7 +113,11 @@ def infer(
                 emit("plan", {k: row[k] for k in ("route", "model", "why", "kind", "candidates")})
             last = -1
             fmt = (
-                "choice"
+                "expression"
+                if current["calculator"]
+                else None
+                if current["arithmetic"]
+                else "choice"
                 if exam == "choice"
                 else "number"
                 if exam == "reasoning" and not reasoning
@@ -116,6 +128,16 @@ def infer(
             outputs += n
             projected += current["estimate"]["joules"]
             answer = clean(answer)
+            calculation = {}
+            if current["arithmetic"]:
+                operation = "expression" if current["calculator"] else "working"
+                if exam:
+                    calculation[operation] = answer
+                result = calculate(answer) if current["calculator"] else final_number(answer)
+                if reason == "eos" and result is not None:
+                    answer = result
+                elif current["calculator"] or exam:
+                    answer = "Invalid numeric response"
             weak = verify(
                 answer,
                 row["kind"],
@@ -131,6 +153,7 @@ def infer(
                     "output": n,
                     "reason": reason,
                     "weak": weak,
+                    **calculation,
                 }
             )
             if weak and check and retry and reason == "eos" and not (signal and signal.is_set()):
