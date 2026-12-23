@@ -6,14 +6,103 @@ from unittest.mock import patch
 
 import httpx
 
-from ecoagent.analysis import gate, oracle, paired, summarize, train
+from ecoagent.analysis import allocate, gate, oracle, paired, summarize, train
 from ecoagent.api import PDFS, create_app, dashboard_reports
-from ecoagent.audit import Registry, audit
+from ecoagent.arithmetic import calculate, final_number
+from ecoagent.audit import Registry, audit, check_arithmetic
 from ecoagent.benchmark import benchmark, configure, evaluate, folder, repeat
 from ecoagent.data import ready, records, score, shuffle, suite
 from ecoagent.lab import History
 from ecoagent.settings import FIXED, Invalid, Stopped, budget
 from tests.test_core import Runtime
+
+
+class CompactArithmetic(TestCase):
+    def test_calculator(self):
+        self.assertEqual(calculate("-(10-3*2)/8"), "-0.5")
+        self.assertEqual(calculate("0.1+0.2"), "0.3")
+        self.assertEqual(calculate("7/3*3"), "7")
+        self.assertEqual(calculate("6/(2+1)-2"), "0")
+        for text in [
+            "",
+            "4/0",
+            "(3+4",
+            "1.5.5",
+            "2**256",
+            "1/3",
+            "f(42)",
+            "5+4=9",
+            "1e2",
+            "1\n2",
+            "1 + 2",
+            "1" * 200,
+            "(" * 13 + "1" + ")" * 13,
+        ]:
+            with self.subTest(text=text):
+                self.assertIsNone(calculate(text))
+
+    def test_explicit_answer(self):
+        for text in ("5*10\n50", "Answer: 50.0", r"\boxed{50}", "50"):
+            self.assertEqual(final_number(text), "50")
+        self.assertEqual(final_number("2*500\n1,000.00"), "1000")
+        for text in ("I tried 50 yesterday", "12+38=50", "50 apples", "50\nnot sure", "5,00"):
+            self.assertIsNone(final_number(text))
+
+    def run_policy(self, policy, generation, reason="eos", category="reasoning"):
+        rt = Runtime()
+        rt.engine.answers.update(large=generation, small=generation)
+        rt.engine.reason = reason
+        opts = configure({"suite": "public"})
+        row = evaluate(
+            rt,
+            {
+                "id": "word",
+                "category": category,
+                "dataset": "gsm8k",
+                "query": "How much is 21 times two?",
+                "answers": ["42"],
+            },
+            policy,
+            opts["budget"],
+            rt.index,
+            opts,
+            None,
+        )
+        return row
+
+    def test_identical_arithmetic_caps_and_raw_evidence(self):
+        for policy in FIXED:
+            compact = policy in ("compress", "largeCompress")
+            raw = "21*2" if compact else "21*2=42\n42.0"
+            row = self.run_policy(policy, raw)
+            self.assertTrue(row["correct"])
+            self.assertEqual(row["outputCap"], 96)
+            self.assertEqual(row["attempts"][0]["expression" if compact else "working"], raw)
+            self.assertEqual(row["answer"], "42")
+            check_arithmetic(row)
+            with self.assertRaises(Invalid):
+                check_arithmetic(row | {"answer": "43"})
+            self.assertEqual(self.run_policy(policy, "42", category="qa")["outputCap"], 24)
+
+    def test_no_credit_for_invalid_or_limited_expression(self):
+        for text, reason in [("42", "output"), ("42/0", "eos"), ("42+3*", "eos")]:
+            row = self.run_policy("largeCompress", text, reason)
+            self.assertFalse(row["correct"])
+            check_arithmetic(row)
+
+    def test_allocation_needs_evidence_and_protects_accuracy(self):
+        opts = configure({"suite": "public"})
+        group = []
+        for policy in FIXED:
+            row = self.run_policy(policy, "42" if policy.startswith("large") else "9")
+            cost = {"large": 100, "largeCompress": 45}.get(policy, 5)
+            group.append(row | {"policy": policy, "learningKind": "reasoning", "joules": cost})
+        fitted = {"mathGains": {"small": 1, "large": 1}}
+        chosen = allocate([group], fitted, opts)
+        self.assertEqual(chosen["allocation"]["arithmetic"], "largeCompress")
+        self.assertEqual(allocate([group], {}, opts)["allocation"]["arithmetic"], "large")
+        group[-1]["correct"] = False
+        self.assertEqual(allocate([group], fitted, opts)["allocation"]["arithmetic"], "large")
 
 
 class Study(TestCase):
@@ -160,7 +249,7 @@ class Study(TestCase):
 
             with self.assertRaises(Stopped):
                 benchmark(rt, {}, progress, stop)
-            path = next((Path(td) / "v5").iterdir())
+            path = next((Path(td) / "v6").iterdir())
             self.assertEqual(len(records(path / "matrix.jsonl")), 4)
             report = benchmark(rt, {}, resume=path.name)
             self.assertEqual(report["sampleCount"], 280)
