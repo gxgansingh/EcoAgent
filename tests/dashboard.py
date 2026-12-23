@@ -62,6 +62,12 @@ def check(browser, url):
         assert f"{latest['questions']} held out" in scope
         assert f"{latest['options']['size'] * len(latest['byDataset'])} questions" in scope
         assert "Correct answers on held-out questions" in page.inner_text("#report")
+        if latest["protocol"] >= 6:
+            assert "GSM8K arithmetic" in page.inner_text("#report")
+            assert "with no accuracy loss" in page.inner_text("#report")
+            for stat in latest["summary"]:
+                if stat["policy"] == "eco":
+                    assert f"{stat['correct']} of {stat['n']}" in page.inner_text("#report")
     if latest.get("repeatStats", {}).get("pairs"):
         assert "Separate repeat study" in page.inner_text("#report")
     if latest.get("target", {}).get("met") is not None and "large" in latest.get("paired", {}):
@@ -83,6 +89,14 @@ def check(browser, url):
     link = page.get_by_text("GreenAgentBench.csv", exact=True).get_attribute("href")
     assert page.request.get(url + link).text().startswith("benchmark,pass")
     page.click("#newBench")
+    if state()["publicReady"]:
+        page.select_option("#suite", "public")
+        assert page.input_value("#f-out") == "96"
+        assert page.is_checked("#reasonBench") and page.is_disabled("#reasonBench")
+        assert page.is_visible("#publicCaps")
+        page.select_option("#suite", "local")
+        assert page.input_value("#f-out") == "24"
+        assert page.is_enabled("#reasonBench")
     page.click("#close")
     page.click('nav a[href="#lab"]')
     for preset, count in [("Eco", "768"), ("Quality", "4096"), ("Balanced", "1024")]:
@@ -155,6 +169,17 @@ def check(browser, url):
             page.click("#applyVersion")
             page.wait_for_selector("#rollback")
             assert state()["router"]["active"]
+            profile = latest["router"]["profile"]
+            if profile.get("allocation", {}).get("arithmetic") == "largeCompress":
+                calculation = run(
+                    {
+                        "query": "Calculate 12 times 5.",
+                        "budget": {"quality": latest["router"]["quality"]},
+                    }
+                )
+                assert calculation["route"] == "largeCompress", calculation["route"]
+                assert calculation["answer"] == "60", calculation["answer"]
+                assert all("expression" not in t for t in calculation.get("attempts", []))
             page.click("#rollback")
             page.wait_for_selector("#applyVersion")
             assert state()["router"]["active"] is None
