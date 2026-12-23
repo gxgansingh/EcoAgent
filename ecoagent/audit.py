@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 
 from .analysis import gate, group, summarize, train
+from .arithmetic import calculate, final_number
 from .benchmark import csv_text, folder, report_from, stable
 from .data import ready, records, score, suite
 from .energy import carbon, corrected
@@ -42,7 +43,7 @@ def validated_model(run_id):
         return {"version": "rules", "quality": None, "profile": {}}
     path = folder(run_id)
     r = load(path / "report.json")
-    require(r["protocol"] in (4, 5) and r["id"] == run_id, "Invalid router run.")
+    require(r["protocol"] in (4, 5, 6) and r["id"] == run_id, "Invalid router run.")
     plan = load(path / "plan.json")
     require(
         plan["options"] == r["options"]
@@ -105,6 +106,19 @@ def same(a, b):
     if type(a) in (float, int):
         return type(b) in (float, int) and math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-9)
     return a == b
+
+
+def check_arithmetic(row):
+    """Recreate the submitted number from the final generation, without references."""
+    if row["category"] != "reasoning" or not row["attempts"]:
+        return
+    last = row["attempts"][-1]
+    compact = last["route"] in ("compress", "largeCompress")
+    field = "expression" if compact else "working"
+    require(isinstance(last.get(field), str), "Missing numeric generation.")
+    value = (calculate if compact else final_number)(last[field])
+    expected = value if last["reason"] == "eos" and value is not None else "Invalid numeric response"
+    require(row["answer"] == expected, "Numeric generation mismatch.")
 
 
 def audit(run_id):
@@ -178,7 +192,11 @@ def audit(run_id):
                 for i in range(1, (opts["repeats"] if held else 1) + 1)
             }
             require({(a["policy"], a["pass"]) for a in g} == expected, "Incomplete experiment design.")
-        if v == 5:
+        if v >= 5:
+            if v >= 6 and opts["suite"] == "public":
+                require(opts.get("optimizer") == "compact-v1", "Unknown numeric protocol.")
+                for row in rows:
+                    check_arithmetic(row)
             model = train(matrix, opts)
             rebuilt = report_from(plan, matrix, adaptive, model)
             require(
@@ -194,8 +212,11 @@ def audit(run_id):
             validated_model(run_id)
         if (path / "repeat-sample.json").exists():
             sample = load(path / "repeat-sample.json")
-            if v == 5:
+            if v >= 5:
                 require(fingerprint(sample["rows"]) == sample["rowsHash"], "Repeat records changed.")
+                if v >= 6 and opts["suite"] == "public":
+                    for row in sample["rows"]:
+                        check_arithmetic(row)
             require(same(sample["summary"], summarize(sample["rows"])), "Repeat summary mismatch.")
             require(len(sample["rows"]) == 21 * len(sample["items"]), "Repeat count mismatch.")
             for g in group(sample["rows"], "item", "policy"):
