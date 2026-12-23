@@ -21,6 +21,7 @@ LIB = ROOT / ".runtime" / "llama"
 WEIGHTS = ROOT / "models"
 HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 GRAMMARS = {"choice": "root ::= [ABCD]", "number": 'root ::= "-"? [0-9]+ ("." [0-9]+)?'}
+GRAMMARS["expression"] = "root ::= [-+*/0-9.()]+"
 
 
 def download(url, path, expected):
