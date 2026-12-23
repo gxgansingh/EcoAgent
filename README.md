@@ -4,9 +4,13 @@ EcoAgent runs local Qwen models under token, energy, carbon and latency budgets.
 
 ## Python benchmark results
 
-The [900-question benchmark](docs/RESULTS.md) used 540 training, 180 validation and 180 held-out questions. EcoAgent answered **60/180** correctly (33.3%) at **15.73 net J per query**. Direct 4B answered **48/180** correctly (26.7%) at **15.60 J**. HotpotQA accounted for the entire gain of 12 correct answers. The 30% energy-saving target was missed. The 95% interval for energy savings includes zero, and the initial repeatability check exceeded the 10% limit.
+The [900-question benchmark](docs/RESULTS.md) used 540 training, 180 validation and 180 held-out questions. EcoAgent met the target. It used 17.98 net J per query, 52.8% less than the direct 4B model at 38.09 J. It answered 109 of 180 questions correctly (60.6%), compared with 86 (47.8%) for direct 4B.
 
-Open [Benchmarks](http://127.0.0.1:4321/#benchmarks) after starting the app to compare the seven measured policies and download the logs. The [benchmark report](output/pdf/20261222T223111089Z/EcoAgent-Benchmark-Report.pdf) and [technical guide](output/pdf/20261222T223111089Z/EcoAgent-Technical-Guide.pdf) cover this run.
+On GSM8K, EcoAgent answered 40 of 60 correctly and direct 4B answered 33. Both had scored zero under the earlier 24-token numeric-only protocol. The new public benchmark compares against a fresh direct 4B run with worked equations. It requires at least 30% less energy per query with no accuracy loss. The paired 95% bootstrap interval was +46.5 to +57.9% for energy savings and +6.7 to +18.9 percentage points for the accuracy difference. These intervals reflect variation across questions and exclude meter error.
+
+EcoAgent used 4B on every test question. It chose a calculator expression for all 60 GSM8K questions, direct inference for all 60 MMLU questions and retrieval for all 60 HotpotQA questions. Fixed 4B with compression also used the calculator. It scored 105/180 at 18.47 J per query. EcoAgent saved 2.6% against that policy, with a 95% interval of -2.6% to +7.6%. This smaller difference is inconclusive.
+
+Open [Benchmarks](http://127.0.0.1:4321/#benchmarks) after starting the app for all seven policies, the Pareto frontier and exports. See the [benchmark report](output/pdf/20261223T095347005Z/EcoAgent-Benchmark-Report.pdf), [technical guide](output/pdf/20261223T095347005Z/EcoAgent-Technical-Guide.pdf) and [earlier Python results](docs/RESULTS-v5.md).
 
 ## Start on Windows
 
@@ -48,21 +52,21 @@ $python = '.\.venv\Scripts\python.exe'
 & $python -m ecoagent stability
 & $python -m ecoagent bench
 & $python -m ecoagent datasets
-& $python -m ecoagent bench --suite public --size 300 --seed 42 --max-output 24
+& $python -m ecoagent bench --suite public --size 300 --seed 42 --reasoning --max-output 96
 & $python -m ecoagent audit
 ```
 
-For a short pipeline check use `--suite public --size 5`. A full run makes 5,400 fixed calls and 180 adaptive requests. Short numeric answers performed poorly on multi-step arithmetic in the archived experiment. Run a separate comparison with `--reasoning --max-output 192` to allow working steps. Keep limits identical across strategies.
+For a short pipeline check use `--suite public --size 5`. A full run makes 5,400 fixed calls and 180 adaptive requests. Public arithmetic defaults to 96 output tokens. Other answers use at most 24. The direct and retrieval routes use concise arithmetic steps, while compression routes generate an expression for the bounded local calculator. All policies have the same per-task limits. The public selector uses validation results to choose preferred routes and retains resource checks on every request.
 
 | Command after `python -m ecoagent` | Purpose |
 |---|---|
-| `bench --resume RUN_ID` | Continue an interrupted Python experiment in its original configuration |
+| `bench --resume RUN_ID` | Continue an interrupted protocol 6 experiment in its original configuration |
 | `repeat --run RUN_ID` | Repeat a seeded subsample three times, separately from the main scores |
 | `compare` | Run both uncalibrated and calibrated three-pass local evaluations |
 | `sensitivity` | Compare strict arithmetic scoring with the exploratory last-number check |
 | `audit` | Rebuild summaries and verify saved results. Installing public data also enables reference rescoring |
 
-Replace RUN_ID with the name of a folder under `storage/benchmarks/v5/`. To verify the published results, use `python -m ecoagent audit 20261222T223111089Z`. Every new run saves its own model versions, settings, split fingerprints, idle readings and logs. The [evaluation protocol](docs/PROTOCOL.md) explains the method. Earlier v3 and v4 reports remain available in the dashboard and the [protocol 4 archive](docs/RESULTS-v4.md).
+Replace RUN_ID with the name of a folder under `storage/benchmarks/v6/`. To verify the published results, use `python -m ecoagent audit 20261223T095347005Z`. Every new run saves model versions, settings, split fingerprints, idle readings and logs. The [evaluation protocol](docs/PROTOCOL.md) explains the method. Earlier reports remain available in the dashboard and the [protocol 5](docs/RESULTS-v5.md) and [protocol 4](docs/RESULTS-v4.md) archives.
 
 ## Check the installation
 
@@ -80,6 +84,7 @@ The optional live dashboard test uses installed Chrome and a temporary database.
 | FastAPI and SQLite | [API](ecoagent/api.py), [history and cache](ecoagent/lab.py) |
 | Inference | [llama.cpp adapter](ecoagent/inference.py), [model pins](config/models.json), [runtime checksums](config/runtime.json) |
 | Search and routing | [FAISS and BM25](ecoagent/retrieval.py), [router](ecoagent/routing.py), [verifier](ecoagent/agent.py) |
+| Arithmetic | [Bounded expression parser and exact number formatting](ecoagent/arithmetic.py) |
 | Measurement | [RAPL and NVML](ecoagent/energy.py), [resource profiles](config/budgets.json) |
 | Experiments | [datasets](ecoagent/data.py), [runner](ecoagent/benchmark.py), [learning and analysis](ecoagent/analysis.py), [audit and versions](ecoagent/audit.py) |
 
