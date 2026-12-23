@@ -1,4 +1,4 @@
-"""Resumable experiments. V5 uses Python learners, hybrid retrieval and llama-server."""
+"""Resumable experiments with versioned measurement and routing protocols."""
 
 import csv
 import io
@@ -98,7 +98,7 @@ def valid_id(value):
 
 def folder(run_id):
     if valid_id(run_id):
-        for v in ("v5", "v4", "v3"):
+        for v in ("v6", "v5", "v4", "v3"):
             path = RUNS / v / run_id
             if (path / "report.json").is_file():
                 return path
@@ -108,7 +108,7 @@ def folder(run_id):
 def reports():
     files = [
         f
-        for v in ("v5", "v4", "v3")
+        for v in ("v6", "v5", "v4", "v3")
         for f in (RUNS / v).glob("*/report.json")
         if valid_id(f.parent.name)
     ]
@@ -145,7 +145,10 @@ def configure(values):
         raise Invalid("Invalid experiment settings.")
     if not isinstance(values.get("budget", {}), dict):
         raise Invalid("Invalid budget.")
-    opts["budget"] = budget({"maxOutput": 192 if opts["reasoning"] else 32} | values.get("budget", {}))
+    if opts["suite"] == "public":
+        opts.update(optimizer="compact-v1", reasoning=True, shortCap=24)
+    default_cap = 96 if opts["suite"] == "public" else 192 if opts["reasoning"] else 32
+    opts["budget"] = budget({"maxOutput": default_cap} | values.get("budget", {}))
     return opts
 
 
@@ -198,6 +201,9 @@ class Runtime(ExitStack):
 
 def evaluate(rt, item, policy, b, idx, opts, signal, model=None):
     eco = policy == "eco"
+    optimized = opts.get("optimizer") == "compact-v1"
+    if optimized and item["category"] != "reasoning":
+        b = b | {"maxOutput": min(b["maxOutput"], opts["shortCap"])}
     request = {
         "query": item["query"],
         "context": item.get("context", ""),
@@ -213,6 +219,7 @@ def evaluate(rt, item, policy, b, idx, opts, signal, model=None):
         signal=signal,
         exam=item["category"],
         reasoning=opts["reasoning"],
+        optimized=optimized,
         index=idx,
     )
     row["queryHash"] = fingerprint(row.pop("query"))
@@ -320,7 +327,7 @@ def benchmark(rt, values, progress=lambda p: None, signal=None, resume=None):
         raise Invalid("Invalid experiment ID.")
     started = now()
     run_id = resume or re.sub("[-:.]", "", started)
-    dest = RUNS / "v5" / run_id
+    dest = RUNS / "v6" / run_id
     plan = dest / "plan.json"
     if resume:
         if not plan.exists() or (dest / "report.json").exists():
@@ -332,7 +339,7 @@ def benchmark(rt, values, progress=lambda p: None, signal=None, resume=None):
     total = (len(sets["train"]) + len(sets["validation"]) + len(sets["test"]) * repeats) * len(FIXED)
     check = {
         "id": run_id,
-        "protocol": 5,
+        "protocol": 6,
         "options": opts,
         "hardware": rt.hardware(),
         "models": MODELS,
@@ -405,9 +412,13 @@ def benchmark(rt, values, progress=lambda p: None, signal=None, resume=None):
                                 )
                                 interrupted(signal)
                                 kind = (
-                                    classify(item["query"], item.get("context", ""), idx)["kind"]
-                                    if policy in ("small", "large")
-                                    else row["kind"]
+                                    "reasoning"
+                                    if row["candidates"][0].get("arithmetic")
+                                    else (
+                                        classify(item["query"], item.get("context", ""), idx)["kind"]
+                                        if policy in ("small", "large")
+                                        else row["kind"]
+                                    )
                                 )
                                 row.update(
                                     {
@@ -445,7 +456,7 @@ def repeat(rt, run_id):
     dest = folder(run_id)
     r = load(dest / "report.json")
     path = dest / "repeat-sample.json"
-    if path.exists() or r["protocol"] != 5:
+    if path.exists() or r["protocol"] != 6:
         raise Invalid("Select a Python run without an existing repeat sample.")
     opts = r["options"]
     seed = opts["seed"]
