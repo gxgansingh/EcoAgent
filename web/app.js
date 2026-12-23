@@ -30,9 +30,9 @@ const policies = {
   small: ['Small LLM', 'Qwen3 · 0.6B', 'box', '#188061', '#8aefbe'],
   large: ['Large LLM', 'Qwen3 · 4B', 'boxes', '#805bd2', '#c4a4ff'],
   rag: ['Retrieval', '0.6B + RAG', 'database', '#317ebd', '#85cbff'],
-  compress: ['Compression', '0.6B + RAG', 'shrink', '#bb791d', '#f9c579'],
+  compress: ['Compression', '0.6B compact', 'shrink', '#bb791d', '#f9c579'],
   largeRag: ['4B + RAG', '4B + RAG', 'database', '#205481', '#85cbff'],
-  largeCompress: ['4B + compact RAG', '4B + RAG', 'shrink', '#a34749', '#f9c579']
+  largeCompress: ['4B + compression', '4B compact', 'shrink', '#a34749', '#f9c579']
 }
 const name = (k) => policies[k]?.[0] ?? 'No route'
 const types = {
@@ -854,9 +854,7 @@ function diagnostics(r) {
     ) +
     '<p class="note">Target · ' +
     t.savingsPercent +
-    '% less net energy with at most ' +
-    t.accuracyLossPoints +
-    ' percentage points of accuracy loss versus the large model. ' +
+    '% less net energy ' + accuracyGoal(t) + ' versus direct 4B. ' +
     (t.met == null
       ? 'Insufficient measurements.'
       : (t.met ? 'Met' : 'Missed') +
@@ -877,7 +875,13 @@ function diagnostics(r) {
     percent(m.baseline.accuracy) +
     ' vs. candidate ' +
     (m.proposed ? percent(m.proposed.accuracy) : 'unavailable') +
-    ' exact match on validation. The test set stays outside training and selection.</p><div class="actions">' +
+    ' exact match on validation. The test set stays outside training and selection.</p>' +
+    (m.profile?.allocation
+      ? '<p class="note">Preferred routes at the selected threshold · ' +
+        Object.entries(m.profile.allocation).map(([task, route]) => esc(task) + ' → ' + name(route)).join(' · ') +
+        '. Resource limits still apply.</p>'
+      : '') +
+    '<div class="actions">' +
     promote +
     rollback +
     '</div></article>' +
@@ -911,6 +915,22 @@ function runScope(r) {
     : ''
   return split + format(test) + ' held out · ' + r.repeats + (r.repeats === 1 ? ' pass' : ' passes') +
     ' · ' + format(r.sampleCount) + ' test results'
+}
+function accuracyGoal(target) {
+  return target.accuracyLossPoints === 0
+    ? 'with no accuracy loss'
+    : 'with at most ' + target.accuracyLossPoints + ' percentage points of accuracy loss'
+}
+function arithmeticResults(r) {
+  const group = r.byDataset?.gsm8k
+  if (!group || r.options?.optimizer !== 'compact-v1') return ''
+  const eco = group.find((s) => s.policy === 'eco')
+  const direct = group.find((s) => s.policy === 'large')
+  return '<h3>GSM8K arithmetic</h3><p>' + percent(eco.accuracy) + ' exact match for EcoAgent vs. ' +
+    percent(direct.accuracy) + ' for direct 4B. Mean energy was ' + format(eco.joules, 2) + ' vs. ' +
+    format(direct.joules, 2) + ' J.</p><p class="note">Direct routes use worked equations. ' +
+    'Compression routes generate one expression for a local calculator. All routes have the same ' +
+    r.budget.maxOutput + '-token arithmetic limit. Protocol 5 used a different answer format.</p>'
 }
 function datasetComparison(r) {
   if (r.options?.suite !== 'public') return ''
@@ -993,18 +1013,26 @@ function reportView(id) {
         .filter((s) => s.frontier)
         .map((s) => badge(s.policy))
         .join('') +
-      '</div>' + datasetComparison(r) + '</article>' +
+      '</div>' + datasetComparison(r) + arithmeticResults(r) + '</article>' +
       '<article><h2>' +
       icon('leaf') +
       'EcoAgent results</h2>' +
       metrics([
         ['Exact match', percent(a.accuracy)],
-        ['Energy / query', format(a.joules, 2) + ' J']
+        ['Energy / query', format(a.joules, 2) + ' J'],
+        ...(r.options?.optimizer && diff != null
+          ? [
+              ['Energy saved vs. 4B', percent(diff)],
+              ['Accuracy vs. 4B', (a.accuracy > b.accuracy ? '+' : '') +
+                format((a.accuracy - b.accuracy) * 100, 1) + ' pp']
+            ]
+          : [])
       ]) +
       '<p>EcoAgent answered ' + a.correct + ' of ' + a.n + ' correctly. Direct 4B answered ' +
       b.correct + ' correctly. ' +
       (diff == null
         ? 'Comparison unavailable. Check the sensors and rejected requests.'
+        : r.options?.optimizer ? 'Direct 4B used ' + format(b.joules, 2) + ' J per query.'
         : 'EcoAgent used ' + percent(Math.abs(diff)) +
           (diff >= 0 ? ' less' : ' more') +
           ' energy per query than direct 4B.') +
@@ -1041,9 +1069,9 @@ function reportView(id) {
       (r.repeats > 1 ? ' Repeated passes share questions.' : '') + '</p>' +
       (r.target?.met != null && paired
         ? '<h3>Energy target ' + (r.target.met ? 'met' : 'missed') + '</h3><p>The target was ' +
-          r.target.savingsPercent + '% less energy per query with at most ' +
-          r.target.accuracyLossPoints + ' percentage points of accuracy loss. The 95% interval for savings was ' +
-          interval(paired.energySavingsPct95) + '%.</p>'
+          r.target.savingsPercent + '% less energy per query ' + accuracyGoal(r.target) +
+          '. The 95% interval for savings was ' + interval(paired.energySavingsPct95) +
+          '%. The accuracy difference ranged from ' + interval(paired.deltaAccuracyPP95) + ' percentage points.</p>'
         : '') +
       (diff != null && a.joulesPerCorrect != null && b.joulesPerCorrect != null
         ? '<h3>Energy per correct answer</h3><p>' + format(a.joulesPerCorrect, 2) +
@@ -1127,7 +1155,10 @@ function reportView(id) {
       r.budget.tokens +
       ' total tokens · ' +
       r.budget.maxOutput +
-      ' output tokens · ' +
+      (r.options?.shortCap
+        ? ' arithmetic output tokens · ' + Math.min(r.options.shortCap, r.budget.maxOutput) +
+          ' output tokens on other tasks · '
+        : ' output tokens · ') +
       r.budget.joules +
       ' J · ' +
       r.budget.carbon +
@@ -1183,7 +1214,7 @@ async function runBenchmark(options) {
     $('progress').hidden = true
   }
 }
-$('newBench').onclick = () =>
+$('newBench').onclick = () => {
   modal(
     'Run benchmark',
     '<p>Run six fixed strategies, then score adaptive routing on a held-out set. Each experiment includes a ten-run stability check.</p>' +
@@ -1196,6 +1227,7 @@ $('newBench').onclick = () =>
       field('factor', 'Grid intensity (g CO₂/kWh)', budget.intensity, 0, 3000) +
       field('out', 'Output cap per question', 24, 1, 512) +
       check('reasonBench', 'Allow arithmetic working (increase output cap)', false) +
+      '<p class="note" id="publicCaps" hidden>For public questions, the output cap applies to arithmetic. Other answers use at most 24 tokens. Compact arithmetic uses the local calculator.</p>' +
       check('verifyBench', 'Check weak answers', true) +
       '<label class="field">Calibrate before the test<input type="checkbox" id="cal" checked></label><label class="field">Apply current lab budgets<input type="checkbox" id="custom"></label>' +
       '<p class="note">Default limits are 1,024 tokens, 250 J, 40 mg CO₂ and 5,000 ms. The output cap above applies to both settings. The public set requires at least 5,580 calls.</p>',
@@ -1217,6 +1249,14 @@ $('newBench').onclick = () =>
     },
     'Start evaluation'
   )
+  $('suite').onchange = () => {
+    const isPublic = $('suite').value === 'public'
+    $('f-out').value = isPublic ? 96 : 24
+    $('reasonBench').checked = isPublic
+    $('reasonBench').disabled = isPublic
+    $('publicCaps').hidden = !isPublic
+  }
+}
 async function loadHistory() {
   history = await get('history')
   html(
