@@ -1,6 +1,7 @@
 """Validation-only model selection, held-out replay and paired evaluation."""
 
 from collections import defaultdict
+from itertools import product
 from math import ceil, log1p
 from statistics import mean, median, stdev
 
@@ -8,7 +9,7 @@ import numpy as np
 
 from .agent import retry_allowed
 from .data import shuffle
-from .routing import choose, features
+from .routing import choose, features, task_group
 from .settings import CONFIG, FIXED, fingerprint
 
 
@@ -33,6 +34,12 @@ def fit(groups):
         fixed = {r["policy"]: r for r in rows}
         for name, comp, base in [("small", "compress", "rag"), ("large", "largeCompress", "largeRag")]:
             a, b = fixed[comp], fixed[base]
+            if a["candidates"][0].get("calculator"):
+                direct = fixed[name]
+                gains = profile.setdefault("mathGains", {"small": 0.0, "large": 0.0})
+                if usable(a) and usable(direct) and a["status"] == direct["status"] == "completed":
+                    gains[name] += direct["joules"] - a["joules"]
+                continue
             if (
                 a.get("saved", 0) >= CONFIG["compression"]["minimumSavings"]
                 and a["status"] == b["status"] == "completed"
@@ -95,10 +102,12 @@ def metrics(rows):
 def replay(groups, profile, b, *, verify=True, no_rag=False, no_compression=False):
     results = []
     for g in groups:
+        limit = g[0].get("budget", {}).get("maxOutput", b["maxOutput"])
+        request_budget = b | {"maxOutput": min(limit, b["maxOutput"])}
         best, retry, _, _ = choose(
             [r["candidates"][0] for r in g],
             g[0]["learningKind"],
-            b,
+            request_budget,
             profile,
             no_rag=no_rag,
             no_compression=no_compression,
@@ -113,13 +122,13 @@ def replay(groups, profile, b, *, verify=True, no_rag=False, no_compression=Fals
             and retry
             and first["status"] == "completed"
             and first["attempts"][0]["weak"]
-            and retry_allowed(retry, first, first["tokens"], first["output"], b)
+            and retry_allowed(retry, first, first["tokens"], first["output"], request_budget)
         ):
             second = next(r for r in g if r["policy"] == retry["route"])
             if (
                 usable(second)
                 and first["tokens"] + second["tokens"] <= b["tokens"]
-                and first["output"] + second["output"] <= b["maxOutput"]
+                and first["output"] + second["output"] <= request_budget["maxOutput"]
             ):
                 j = first["joules"] + second["joules"]
                 valid = (
@@ -143,6 +152,56 @@ def gate(base, new):
     )
 
 
+def allocate(validation, fitted, options):
+    """Search task-level policies on validation, keeping a margin for live planning."""
+    b = options["budget"]
+    direct = metrics([r for g in validation for r in g if r["policy"] == "large"])
+    tasks = defaultdict(list)
+    for g in validation:
+        tasks[task_group(g[0]["candidates"][0], g[0]["learningKind"])].append(g)
+    routes = {
+        "arithmetic": ("largeCompress", "compress", "large", "small"),
+        "choice": ("large", "small"),
+        "evidence": FIXED,
+        "plain": ("large", "small"),
+    }
+    if not direct or not direct["joules"]:
+        return None
+    # Each group can be replayed independently. Keep token limits, vetoes and retries.
+    choices = []
+    for key, groups in tasks.items():
+        candidates = []
+        for route in routes[key]:
+            if key == "arithmetic" and route in ("largeCompress", "compress"):
+                model = "large" if route == "largeCompress" else "small"
+                if fitted.get("mathGains", {}).get(model, 0) <= 0:
+                    continue
+            p = fitted | {"allocation": {key: route}, "allocationQuality": b["quality"]}
+            stats = replay(groups, p, b, verify=options["verify"])
+            if stats["joules"] is not None:
+                candidates.append(
+                    (key, route, round(stats["accuracy"] * len(groups)), stats["joules"] * len(groups))
+                )
+        if not candidates:
+            return None
+        choices.append(candidates)
+    n = len(validation)
+    reference = round(direct["accuracy"] * n)
+
+    def rank(combo):
+        hits = sum(c[2] for c in combo)
+        energy = sum(c[3] for c in combo) / n
+        saving = 100 * (1 - energy / direct["joules"])
+        target = CONFIG["target"]["savingsPercent"]
+        return (hits < reference, saving < target, saving < target + 10, -hits, energy)
+
+    selected = min(product(*choices), key=rank)
+    return fitted | {
+        "allocation": {key: route for key, route, _, _ in selected},
+        "allocationQuality": b["quality"],
+    }
+
+
 def train(rows, options):
     training, validation = [
         group([r for r in rows if r["split"] == s], "item", "pass") for s in ("train", "validation")
@@ -162,6 +221,12 @@ def train(rows, options):
         key=lambda r: (-r["accuracy"], r["joules"], abs(r["quality"] - b["quality"])),
         default=None,
     )
+    if options.get("optimizer") == "compact-v1":
+        selected = allocate(validation, fitted, options)
+        if selected:
+            fitted = selected
+            proposed = dict(quality=b["quality"], **evaluate(fitted, b["quality"]))
+            sweep = [proposed if entry["quality"] == b["quality"] else entry for entry in sweep]
     approved = options["calibrate"] and gate(baseline, proposed)
     quality = proposed["quality"] if approved else b["quality"]
     profile = fitted if approved else rules
@@ -308,6 +373,8 @@ def analyze(measured, router, options):
     savings = 100 * (1 - eco["joules"] / large["joules"]) if valid else None
     loss = 100 * (large["accuracy"] - eco["accuracy"])
     goal = CONFIG["target"]
+    if options.get("optimizer") == "compact-v1":
+        goal = goal | {"accuracyLossPoints": 0}
     target = goal | {
         "observedSavings": savings,
         "observedLoss": loss,
