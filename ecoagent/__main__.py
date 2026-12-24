@@ -95,6 +95,13 @@ def sensitivity():
 def main():
     parser = argparse.ArgumentParser(prog="python -m ecoagent")
     commands = parser.add_subparsers(dest="command")
+    codex = commands.add_parser("codex", help="Run the installed Codex CLI and record token usage")
+    codex.add_argument("prompt", nargs="?", help="Task text, or - for standard input")
+    codex.add_argument("--cd", default=os.getcwd(), help="Working directory for Codex")
+    codex.add_argument("--write", action="store_true", help="Allow Codex workspace edits for this run")
+    codex.add_argument("--json", action="store_true", help="Print the answer and metrics as JSON")
+    usage = commands.add_parser("codex-usage", help="Show tracked Codex totals and recent runs")
+    usage.add_argument("--csv", action="store_true", help="Export all Codex metrics as CSV")
     serve = commands.add_parser("serve")
     serve.add_argument("--open", action="store_true")
     serve.add_argument("--port", type=int, default=int(os.getenv("PORT", "4321")))
@@ -119,6 +126,10 @@ def main():
         bench.add_argument("--" + key, action="store_true")
     args = parser.parse_args()
     cmd = args.command
+    if cmd in ("codex", "codex-usage"):
+        from .codex import cli
+
+        return cli(args)
     if not cmd or cmd == "serve":
         return dashboard(
             getattr(args, "port", int(os.getenv("PORT", "4321"))), getattr(args, "open", False)
