@@ -197,6 +197,17 @@ class ComplexityRouting(TestCase):
         self.assertIn("reserved output", row["escalation"])
         check_routing(row, {"version": "local", "profile": profile})
 
+    def test_plain_facts_require_an_answer_of_the_right_type(self):
+        rt = Runtime()
+        rt.index = Index([])
+        profile = self.profile | {"complexity": {"threshold": 0.95, "probeCap": 8}}
+        rt.engine.generate = lambda key, *args: (
+            ("yes", 1, "eos", 1.0) if key == "small" else ("Tokyo", 1, "eos")
+        )
+        row = infer(rt, {"query": "What is the capital of Japan?"}, profile=profile)
+        self.assertEqual((row["answer"], row["escalation"]), ("Tokyo", "Expected a specific fact"))
+        self.assertEqual([a["model"] for a in row["attempts"]], ["small", "large"])
+
     def test_single_operation_verification(self):
         for q in ["Calculate 12 times 5.", "60 × 1", "What is 120 divided by 2?"]:
             self.assertEqual(literal_result(q), "60")
