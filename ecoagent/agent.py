@@ -4,7 +4,7 @@ import re
 import time
 import uuid
 
-from .arithmetic import calculate, final_number
+from .arithmetic import calculate, final_number, literal_result
 from .energy import carbon, corrected
 from .routing import exceeded, plan
 from .settings import clean, now, redact, validate
@@ -25,6 +25,33 @@ def verify(answer, kind, numeric=False):
     if re.search(r"(.{12,60})\1\1", text):
         return "Repeated text"
     return None
+
+
+def grounded(answer, query, context, hits):
+    span = answer.casefold().strip(".! ")
+    text = context or "\n".join(d["title"] + ": " + d["text"] for d in hits)
+    return bool(span and span in text.casefold() and span not in query.casefold())
+
+
+def weakness(attempt, profile):
+    if attempt["weak"]:
+        return attempt["weak"]
+    threshold = profile.get("complexity", {}).get("threshold")
+    if attempt["route"] == "rag" and threshold is not None:
+        if not attempt.get("grounded"):
+            return "No independent answer span in the evidence"
+        if attempt.get("confidence", 0) < threshold:
+            return "Low extraction confidence"
+    return None
+
+
+def probe_limit(first, retry, budget, profile):
+    """Keep enough token budget for a verified second attempt."""
+    limit = profile.get("complexity", {}).get("probeCap")
+    if not limit or not first.get("extract") or not retry:
+        return None
+    space = min(budget["maxOutput"], budget["tokens"] - first["input"] - retry["input"])
+    return min(limit, space - retry["expected"]) if space > retry["expected"] else None
 
 
 def retry_allowed(candidate, usage, tokens, out, b):
@@ -100,8 +127,9 @@ def infer(
         projected = 0
         current = selected
         while current:
+            probe = probe_limit(current, retry, b, profile or {}) if check else None
             cap = min(
-                current["outputCap"],
+                probe or current["outputCap"],
                 b["maxOutput"] - outputs,
                 b["tokens"] - inputs - outputs - current["input"],
             )
@@ -115,6 +143,8 @@ def infer(
             fmt = (
                 "expression"
                 if current["calculator"]
+                else "extract"
+                if current.get("extract")
                 else None
                 if current["arithmetic"]
                 else "choice"
@@ -123,7 +153,9 @@ def infer(
                 if exam == "reasoning" and not reasoning
                 else None
             )
-            answer, n, reason = engine.generate(row["model"], sequences[row["route"]], cap, stop, fmt)
+            answer, n, reason, *extra = engine.generate(
+                row["model"], sequences[row["route"]], cap, stop, fmt
+            )
             inputs += current["input"]
             outputs += n
             projected += current["estimate"]["joules"]
@@ -145,6 +177,13 @@ def infer(
                 if exam
                 else row["kind"] == "reasoning" and bool(re.search(r"\d", req["query"])),
             )
+            if fmt == "extract":
+                calculation.update(
+                    confidence=extra[0] if extra else 0.0,
+                    grounded=grounded(answer, req["query"], req["context"], row["hits"]),
+                )
+            if current.get("simpleRoute") == "compress" and answer != literal_result(req["query"]):
+                weak = "Calculation disagrees with the explicit operation"
             row["attempts"].append(
                 {
                     "route": row["route"],
@@ -156,7 +195,13 @@ def infer(
                     **calculation,
                 }
             )
-            if weak and check and retry and reason == "eos" and not (signal and signal.is_set()):
+            if req["policy"] == "eco":
+                weak = weakness(row["attempts"][-1], profile or {})
+            if probe and reason == "output":
+                weak = "Short extraction exceeded its reserved output"
+            row["attempts"][-1]["weak"] = weak
+            can_retry = reason == "eos" or (probe and reason == "output")
+            if weak and check and retry and can_retry and not (signal and signal.is_set()):
                 usage = window.read(runtime.idle)
                 if retry_allowed(retry, usage, inputs + outputs, outputs, b):
                     row.update(
