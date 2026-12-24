@@ -1,18 +1,31 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
+from typing import ClassVar
 from unittest import IsolatedAsyncioTestCase, TestCase
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import httpx
 
-from ecoagent.analysis import allocate, gate, oracle, paired, summarize, train
+from ecoagent.agent import infer
+from ecoagent.analysis import (
+    allocate,
+    calibrate_complexity,
+    gate,
+    oracle,
+    paired,
+    replay,
+    summarize,
+    train,
+)
 from ecoagent.api import PDFS, create_app, dashboard_reports
-from ecoagent.arithmetic import calculate, final_number
-from ecoagent.audit import Registry, audit, check_arithmetic
-from ecoagent.benchmark import benchmark, configure, evaluate, folder, repeat
+from ecoagent.arithmetic import calculate, final_number, literal_result
+from ecoagent.audit import Registry, audit, check_arithmetic, check_routing
+from ecoagent.benchmark import benchmark, configure, evaluate, folder, model_mix, repeat
 from ecoagent.data import ready, records, score, shuffle, suite
+from ecoagent.inference import Engine
 from ecoagent.lab import History
+from ecoagent.retrieval import Index, linked_passages
 from ecoagent.settings import FIXED, Invalid, Stopped, budget
 from tests.test_core import Runtime
 
@@ -103,6 +116,165 @@ class CompactArithmetic(TestCase):
         self.assertEqual(allocate([group], {}, opts)["allocation"]["arithmetic"], "large")
         group[-1]["correct"] = False
         self.assertEqual(allocate([group], fitted, opts)["allocation"]["arithmetic"], "large")
+
+
+class ComplexityRouting(TestCase):
+    profile: ClassVar[dict] = {
+        "complexity": {"threshold": 0.95},
+        "allocationQuality": 75,
+        "allocation": {"evidence": "largeRag", "arithmetic": "largeCompress", "choice": "large"},
+        "mathGains": {"small": 1, "large": 1},
+    }
+    fact: ClassVar[dict] = {"query": "What color is the tower?", "context": "The tower is blue."}
+
+    def request(self, request, small="blue", confidence=0.97, large="blue", **kwargs):
+        rt = Runtime()
+        rt.index = Index([])
+        rt.engine.answers.update(small=small, large=large)
+        generate = rt.engine.generate
+
+        def respond(*args):
+            output = generate(*args)
+            return (*output, confidence) if args[-1] == "extract" and confidence is not None else output
+
+        rt.engine.generate = respond
+        return infer(rt, request, profile=self.profile, **kwargs)
+
+    def test_complexity_overrides_task_defaults(self):
+        self.assertEqual(self.request({"query": "What is a volt?"})["route"], "small")
+        self.assertEqual(self.request(self.fact)["route"], "rag")
+        self.assertEqual(self.request(self.fact | {"preset": "Quality"})["route"], "largeRag")
+        for query, route in [
+            ("Compare the towers.", "largeRag"),
+            ("Which tower was built first?", "largeRag"),
+            ("What color? A) Blue B) Red", "large"),
+        ]:
+            request = self.fact | {"query": query, "budget": {"maxOutput": 96}}
+            self.assertEqual(self.request(request)["route"], route)
+        row = self.request({"query": "If I buy 2 boxes of 4, how many are left after using 3?"})
+        self.assertEqual(row["route"], "largeCompress")
+
+    def test_escalation_and_accounting(self):
+        for answer, confidence in [("blue", 0.94), ("blue", None), ("tower", 1.0), ("pink", 1.0)]:
+            row = self.request(self.fact, answer, confidence)
+            self.assertEqual([a["model"] for a in row["attempts"]], ["small", "large"])
+            self.assertTrue(row["escalation"])
+            self.assertEqual(row["tokens"], sum(a["input"] + a["output"] for a in row["attempts"]))
+            self.assertEqual(row["answer"], "blue")
+        self.assertEqual(self.request(self.fact, confidence=0.95)["model"], "small")
+        self.assertEqual(len(self.request(self.fact, "pink", check=False)["attempts"]), 1)
+        self.assertEqual(len(self.request(self.fact | {"policy": "rag"}, "pink")["attempts"]), 1)
+
+    def test_reserve_before_first_call(self):
+        row = self.request(self.fact)
+        a, b = (next(c for c in row["candidates"] if c["route"] == k) for k in ("rag", "largeRag"))
+        for key, limit in [
+            ("tokens", a["input"] + b["input"] + 15),
+            ("maxOutput", 15),
+            ("joules", b["estimate"]["joules"]),
+            ("latency", b["estimate"]["ms"]),
+            ("carbon", b["estimate"]["carbon"]),
+        ]:
+            with self.subTest(limit=key):
+                row = self.request(self.fact | {"budget": {key: limit}})
+                self.assertEqual(row["route"], "largeRag")
+
+    def test_probe_stops_early_to_preserve_retry_output(self):
+        rt = Runtime()
+        profile = self.profile | {"complexity": {"threshold": 0.95, "probeCap": 8}}
+        caps = []
+
+        def answer(key, tokens, cap, stop, fmt):
+            caps.append(cap)
+            if key == "small":
+                return "blue", cap, "output", 0.999
+            return "blue", 2, "eos"
+
+        rt.engine.generate = answer
+        row = infer(rt, self.fact | {"budget": {"maxOutput": 24}}, profile=profile)
+        self.assertEqual(caps, [8, 16])
+        self.assertEqual((row["output"], row["model"], row["status"]), (10, "large", "completed"))
+        self.assertIn("reserved output", row["escalation"])
+        check_routing(row, {"version": "local", "profile": profile})
+
+    def test_single_operation_verification(self):
+        for q in ["Calculate 12 times 5.", "60 × 1", "What is 120 divided by 2?"]:
+            self.assertEqual(literal_result(q), "60")
+            row = self.request({"query": q}, "12*5")
+            self.assertEqual((row["route"], row["answer"]), ("compress", "60"))
+            row = self.request({"query": q}, "12+5", large="12*5")
+            self.assertEqual((row["route"], row["answer"]), ("largeCompress", "60"))
+        for q in ["2+3-4", "1/0", "What is 5 plus 3 percent?", "5*3 items"]:
+            self.assertIsNone(literal_result(q))
+
+    def test_validation_replay_uses_same_confidence_and_retry_cost(self):
+        options = configure({"suite": "public"})
+        defaults = {k: v for k, v in self.profile.items() if k != "complexity"}
+        rows = []
+        for route in FIXED:
+            row = self.request(self.fact | {"policy": route}, "blue", 0.94)
+            rows.append(
+                row
+                | {
+                    "learningKind": "document",
+                    "correct": route == "largeRag",
+                    "joules": 10 if route == "large" else 1,
+                }
+            )
+        self.assertEqual(replay([rows], defaults, options["budget"])["joules"], 1)
+        profile = calibrate_complexity([rows], defaults, options)
+        self.assertEqual(profile["complexity"]["threshold"], 0.95)
+        stats = replay([rows], profile, options["budget"])
+        self.assertEqual((stats["accuracy"], stats["joules"]), (1, 2))
+        self.assertEqual(replay([rows], profile, options["budget"], verify=False)["accuracy"], 0)
+
+    def test_linked_passages_and_isolation(self):
+        docs = [
+            {"id": "1", "title": "Tower", "text": "The Tower is in Southport."},
+            {"id": "2", "title": "Southport (city)", "text": "Old city. " * 100},
+            {"id": "3", "title": "Unrelated", "text": "Other facts."},
+        ]
+        hits = linked_passages("Who built the Tower?", docs, docs[:1])
+        self.assertEqual([d["id"] for d in hits], ["1", "2"])
+        self.assertEqual(len(hits[1]["text"]), 800)
+        self.assertEqual(len(docs[1]["text"]), 1000)
+        self.assertEqual(linked_passages("Tower", docs, []), [])
+
+    def test_model_mix_separates_first_and_last(self):
+        rows = [self.request(self.fact, answer) | {"correct": True} for answer in ("pink", "blue")]
+        mix = model_mix(rows + [{"attempts": [], "correct": False}])
+        self.assertEqual(mix["initial"], {"small": 2})
+        self.assertEqual(mix["final"], {"small": 1, "large": 1})
+        self.assertEqual(mix["finalCorrect"], mix["final"])
+        self.assertEqual((mix["escalations"], mix["unserved"]), (1, 1))
+
+    def test_audit_rejects_wrong_model_and_unexplained_retry(self):
+        row = self.request(self.fact, "pink")
+        model = {"version": "local", "profile": self.profile}
+        check_routing(row, model)
+        for change in [{"model": "small"}, {"escalation": None}, {"output": 1}]:
+            with self.assertRaises(Invalid):
+                check_routing(row | change, model)
+
+    def test_extraction_confidence_tracks_only_generated_text(self):
+        engine = MagicMock()
+        client = MagicMock()
+        engine.clients = {"small": client}
+        response = client.stream.return_value.__enter__.return_value
+        end = 'data: {"stop":true,"stop_type":"eos","completion_probabilities":[{"logprob":-10}]}'
+        response.iter_lines.return_value = [
+            'data: {"content":"blu","tokens":[1],"completion_probabilities":[{"logprob":-0.1}]}',
+            'data: {"content":"e","tokens":[2],"completion_probabilities":[{"logprob":-0.3}]}',
+            end,
+        ]
+        output = Engine.generate(engine, "small", [0], 24, lambda: None, "extract")
+        self.assertEqual(output[:3], ("blue", 2, "eos"))
+        self.assertAlmostEqual(output[3], 0.818730753)
+        args = client.stream.call_args.kwargs["json"]
+        self.assertEqual(args["n_probs"], 1)
+        self.assertNotIn("grammar", args)
+        response.iter_lines.return_value = ['data: {"content":"blue","tokens":[1]}', end]
+        self.assertEqual(Engine.generate(engine, "small", [0], 24, lambda: None, "extract")[3], 0)
 
 
 class Study(TestCase):
@@ -249,7 +421,7 @@ class Study(TestCase):
 
             with self.assertRaises(Stopped):
                 benchmark(rt, {}, progress, stop)
-            path = next((Path(td) / "v6").iterdir())
+            path = next((Path(td) / "v8").iterdir())
             self.assertEqual(len(records(path / "matrix.jsonl")), 4)
             report = benchmark(rt, {}, resume=path.name)
             self.assertEqual(report["sampleCount"], 280)
