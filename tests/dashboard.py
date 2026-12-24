@@ -57,6 +57,14 @@ def check(browser, url):
     assert "Uncertainty versus the large model" in page.inner_text("#report")
     latest = page.request.get(url + "/api/reports").json()[0]
     assert page.input_value("#choose") == latest["id"]
+    if mix := latest.get("modelMix"):
+        rows = page.locator("#model-mix tbody tr")
+        for i, model in enumerate(("small", "large")):
+            cells = rows.nth(i).locator("td").all_inner_texts()
+            assert cells[1:] == [
+                str(mix[stage].get(model, 0)) for stage in ("initial", "final", "finalCorrect")
+            ], cells
+        assert f"{mix['escalations']} retr" in page.inner_text("#model-mix")
     if latest.get("options", {}).get("suite") == "public":
         scope = page.inner_text(".report-head")
         assert f"{latest['questions']} held out" in scope
@@ -177,9 +185,15 @@ def check(browser, url):
                         "budget": {"quality": latest["router"]["quality"]},
                     }
                 )
-                assert calculation["route"] == "largeCompress", calculation["route"]
+                expected = "compress" if profile.get("complexity") else "largeCompress"
+                assert calculation["attempts"][0]["route"] == expected, calculation["route"]
                 assert calculation["answer"] == "60", calculation["answer"]
                 assert all("expression" not in t for t in calculation.get("attempts", []))
+                if profile.get("complexity"):
+                    fact = run({"query": "What is the capital of Japan? Reply in one word."})
+                    assert fact["model"] == "small", fact
+                    hard = run({"query": "Compare solar and wind power in two sentences."})
+                    assert hard["model"] == "large", hard
             page.click("#rollback")
             page.wait_for_selector("#applyVersion")
             assert state()["router"]["active"] is None
