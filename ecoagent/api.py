@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 
 from .audit import Registry
 from .benchmark import Runtime, benchmark, configure, cpu, csv_text, folder, reports, valid_id
+from .codex import run_codex, usage_csv, usage_report, validate_prompt
 from .data import ready, records
 from .lab import History, Lab
 from .settings import LIMITS, MODELS, PROFILES, ROOT, Invalid, Stopped, encode, load, safe_hit
@@ -186,6 +187,10 @@ def create_app(port=4321, runtime_factory=Runtime, history_factory=History, regi
             return lab.history.rows(200)
         if name == "history.csv":
             return Response(csv_text(lab.history.rows(), False), media_type="text/csv")
+        if name == "codex":
+            return await asyncio.to_thread(usage_report)
+        if name == "codex.csv":
+            return Response(await asyncio.to_thread(usage_csv), media_type="text/csv")
         if name == "reports":
             return await asyncio.to_thread(dashboard_reports)
         if name == "corpus":
@@ -223,7 +228,7 @@ def create_app(port=4321, runtime_factory=Runtime, history_factory=History, regi
         if name == "stop":
             app.state.cancel.set()
             return {"ok": True}
-        if not state["ready"] or state["active"]:
+        if (not state["ready"] and name != "codex") or state["active"]:
             return error(state.get("error", "Inference engine busy. Please wait."), 409)
         if name == "router":
             state["active"] = {"job": "router"}
@@ -233,13 +238,17 @@ def create_app(port=4321, runtime_factory=Runtime, history_factory=History, regi
                 return result
             finally:
                 state["active"] = None
-        if name not in ("run", "benchmark"):
+        if name not in ("run", "benchmark", "codex"):
             return error("Not found", 404)
         lab.session.admit()
-        interactive = name == "run"
-        config = lab.prepare(values) if interactive else configure(values)
+        if name == "codex":
+            if set(values) != {"query"}:
+                raise Invalid("Only a Codex prompt is accepted.")
+            config = validate_prompt(values["query"])
+        else:
+            config = lab.prepare(values) if name == "run" else configure(values)
         signal = app.state.cancel = threading.Event()
-        state["active"] = {"job": "query" if interactive else "benchmark"}
+        state["active"] = {"job": "query" if name == "run" else name}
         loop = asyncio.get_running_loop()
         events = asyncio.Queue()
 
@@ -250,7 +259,9 @@ def create_app(port=4321, runtime_factory=Runtime, history_factory=History, regi
 
         def run():
             try:
-                if interactive:
+                if name == "codex":
+                    emit("result", run_codex(config, directory=ROOT, source="dashboard", cancel=signal))
+                elif name == "run":
                     emit("result", lab.run(app.state.rt, config, values, signal, emit))
                 else:
                     emit(
@@ -261,7 +272,12 @@ def create_app(port=4321, runtime_factory=Runtime, history_factory=History, regi
                 emit("error", str(exc))
             except Exception:
                 LOG.exception("Inference job failed")
-                emit("error", "Local inference failed. Check the server and available memory.")
+                emit(
+                    "error",
+                    "Codex tracking failed. Check the local server and storage."
+                    if name == "codex"
+                    else "Local inference failed. Check the server and available memory.",
+                )
             finally:
                 state["active"] = None
                 loop.call_soon_threadsafe(events.put_nowait, None)
@@ -271,7 +287,7 @@ def create_app(port=4321, runtime_factory=Runtime, history_factory=History, regi
                 while (item := await events.get()) is not None:
                     yield item
             finally:
-                if interactive:
+                if name != "benchmark":
                     signal.set()
 
         app.state.job = asyncio.create_task(asyncio.to_thread(run))
