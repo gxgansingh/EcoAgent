@@ -26,6 +26,14 @@ Only explicit feedback changes live correctness estimates. Completed single-atte
 
 The HTTP rate limit applies to submitted lab and evaluation jobs. A benchmark is one explicit, bounded batch with separate energy accounting. Its individual generations retain the per-request budgets. Each batch can run thousands of calls. Use **Stop** to cancel. Limits are checked between decoding steps, so a long prompt or one token can exceed an estimate before cancellation. Missing meters leave consumption unverified and charge the interactive session its requested energy allowance.
 
+## Codex CLI boundary
+
+Codex runs separately from the local Qwen lab. Submitting a Codex task explicitly invokes the installed executable under the current account. Codex can read project files and use its configured provider, tools and integrations. Prompts and context can leave the device. The read-only sandbox restricts local command writes. Review the CLI settings and trust only appropriate projects.
+
+The dashboard accepts one prompt field, uses a fixed working directory and requests the read-only sandbox. The CLI exposes an explicit `--write` option for individual terminal tasks. EcoAgent passes prompts on standard input and launches the executable without a shell. The dashboard shares the lab's single-job limit and request rate limit. Terminal processes operate independently. Avoid running a Codex task during a local energy benchmark.
+
+The separate unencrypted `storage/codex.sqlite` file retains run identifiers, timestamps, source, sandbox mode, status, duration, turn counts and reported usage. The CLI's ephemeral flag limits local session persistence. Provider retention, CLI diagnostics, PowerShell history, terminal output and files you redirect remain outside EcoAgent's control. The CSV export contains metrics only. Anyone with access to the local API can submit tasks using the configured account.
+
 ## Operational boundary
 
 Use a standard user account and grant only the minimum sensor access needed. Verify both meter sources before a study. Review local documents before adding them. The input checks reduce common risks but cannot detect every misleading instruction or establish whether a generated answer is true. Benchmark exports include generated text. Review those exports before sharing if you replace the supplied datasets or knowledge files.
