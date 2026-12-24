@@ -108,6 +108,45 @@ def rank(query, docs):
     return sorted(ranked, key=lambda d: -d["score"])
 
 
+def linked_passages(query, docs, hits):
+    """Expand a matched document set with up to two passages linked by title."""
+    if not docs or not hits:
+        return hits
+    ordered = rank(query, docs)
+    top = ordered[0]["score"] or 1
+    hybrid = {d["id"]: max(0.0, 0.3 - i * 0.08) for i, d in enumerate(hits)}
+
+    def name(doc):
+        return re.sub(r" +\([^()]*\)$", "", doc["title"].lower()).strip()
+
+    def mentions(term, text):
+        return (
+            len(term) >= 3
+            and re.search(r"(?<!\w)" + re.escape(term) + r"(?!\w)", text.lower()) is not None
+        )
+
+    selected = []
+
+    def quality(doc):
+        title = name(doc)
+        linked = any(
+            title != name(other)
+            and (mentions(title, other["text"]) or mentions(name(other), doc["text"]))
+            for other in selected
+        )
+        return (
+            doc["score"] / top + hybrid.get(doc["id"], 0) + 0.8 * mentions(title, query) + 1.25 * linked
+        )
+
+    while ordered and len(selected) < 3:
+        doc = max(ordered, key=quality)
+        if quality(doc) < 0.08:
+            break
+        ordered.remove(doc)
+        selected.append(doc)
+    return [d | {"text": d["text"][:800]} for d in selected]
+
+
 def compress(query, text):
     parts = list(dict.fromkeys(s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", text) if s.strip()))
     if len(parts) < 3:
