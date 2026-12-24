@@ -145,7 +145,9 @@ def check_routing(row, model):
     )
     if len(attempts) == 2:
         probe = model["profile"].get("complexity", {}).get("probeCap")
-        capped = probe and first.get("extract") and attempts[0]["reason"] == "output"
+        capped = (
+            probe and (first.get("extract") or first.get("fact")) and attempts[0]["reason"] == "output"
+        )
         require(
             (attempts[0]["reason"] == "eos" or capped)
             and attempts[0]["weak"]
@@ -293,6 +295,8 @@ def audit(run_id):
             rebuilt = report_from(plan, matrix, adaptive, model)
             if v >= 8 and (path / "coverage.json").exists():
                 audit_coverage(load(path / "coverage.json"), r, model, adaptive, cal, data)
+            if v >= 8 and (path / "local-check.json").exists():
+                audit_coverage(load(path / "local-check.json"), r, model, [], [], data)
             require(
                 same(rebuilt, {k: val for k, val in r.items() if k != "finished"}),
                 "Rebuilt report differs.",
