@@ -326,7 +326,10 @@ $('corpus').onclick = async () => {
 $('about').onclick = () =>
   modal(
     'How routing works',
-    '<h3>1. Analyze the question</h3><p>EcoAgent checks for choices, reasoning cues, supplied context and matches in the local knowledge base.</p><h3>2. Compare feasible routes</h3><p>Each route uses the model tokenizer. Estimates for energy, carbon and time filter the candidates. The cheapest eligible route meeting your quality target wins. If none meets it, the highest predicted quality wins within budget.</p><h3>3. Measure the response</h3><p>The runtime checks consumption during decoding. A prompt or token can cross a budget before the next check. CPU and GPU readings include other activity on this device.</p><h3>4. Learn from feedback</h3><p>Completed queries update cost estimates. Rate an answer to update quality for that task and route. Lab feedback stays separate from benchmark calibration.</p>'
+    '<h3>1. Analyze the question</h3><p>EcoAgent checks the request for reasoning steps, comparisons, choices and supporting material.</p>' +
+    '<h3>2. Choose a model</h3><p>Protocol 8 can start short lookups and simple calculations on 0.6B. Complex tasks follow the validated task defaults. Limits on tokens, energy, carbon and time apply throughout. You can activate a validated profile in Benchmarks.</p>' +
+    '<h3>3. Verify the answer</h3><p>The router checks a short extraction against its source and confidence cutoff. If a check fails, the router can retry once on 4B when the remaining budget allows. Both calls count toward the same request.</p>' +
+    '<h3>4. Read the measurements</h3><p>CPU and GPU readings include other device activity. A token can cross a limit between checks. Completed requests inform cost estimates, and ratings inform quality estimates. Lab feedback stays separate from benchmark calibration.</p>'
   )
 $('runtime').onclick = () =>
   modal(
@@ -459,6 +462,7 @@ function renderResult(r) {
       '<div class="tags"><b>' +
       name(r.route) +
       '</b> · ' +
+      (r.model && !r.cached ? (r.model === 'small' ? '0.6B' : '4B') + ' · ' : '') +
       types[r.kind] +
       ' · ' +
       (r.cached ? 'Cached' : status) +
@@ -495,6 +499,7 @@ function renderResult(r) {
       (r.attempts?.length > 1
         ? '<p class="note">Attempts · ' +
           r.attempts.map((a) => name(a.route) + ' (' + (a.input + a.output) + ' tokens)').join(' → ') +
+          (r.escalation ? '. ' + esc(r.escalation) + '.' : '') +
           '</p>'
         : '') +
       (r.estimatedSavingPct != null
@@ -516,6 +521,10 @@ function renderResult(r) {
       ' tokens.' +
       (r.saved > 0 ? ' Compression removed ' + r.saved + ' input tokens.' : '') +
       '</p>' +
+      (r.attempts?.[0]?.confidence != null
+        ? '<p class="note">0.6B token confidence · ' + percent(r.attempts[0].confidence) +
+          ' · ' + (r.attempts[0].grounded ? 'Source span found' : 'No independent source span') + '</p>'
+        : '') +
       (r.cached
         ? ''
         : wrapTable(
@@ -751,6 +760,7 @@ function diagnostics(r) {
   const sample = r.repeatStats
   const titles = {
     reference: 'Full routing policy',
+    taskOnly: 'Task defaults only',
     noRetrieval: 'Without retrieval',
     noCompression: 'Without compression',
     noVerifier: 'Without verification',
@@ -877,9 +887,14 @@ function diagnostics(r) {
     (m.proposed ? percent(m.proposed.accuracy) : 'unavailable') +
     ' exact match on validation. The test set stays outside training and selection.</p>' +
     (m.profile?.allocation
-      ? '<p class="note">Preferred routes at the selected threshold · ' +
+      ? '<p class="note">Task defaults · ' +
         Object.entries(m.profile.allocation).map(([task, route]) => esc(task) + ' → ' + name(route)).join(' · ') +
         '. Resource limits still apply.</p>'
+      : '') +
+    (m.profile?.complexity?.threshold != null
+      ? '<p class="note">Short lookups can start on 0.6B when a retry fits. An answer must appear in the source, ' +
+        'add information to the question and reach ' + percent(m.profile.complexity.threshold) +
+        ' mean token confidence. This score measures generation confidence, not accuracy.</p>'
       : '') +
     '<div class="actions">' +
     promote +
@@ -923,7 +938,7 @@ function accuracyGoal(target) {
 }
 function arithmeticResults(r) {
   const group = r.byDataset?.gsm8k
-  if (!group || r.options?.optimizer !== 'compact-v1') return ''
+  if (!group || !['compact-v1', 'complexity-v1', 'complexity-v2'].includes(r.options?.optimizer)) return ''
   const eco = group.find((s) => s.policy === 'eco')
   const direct = group.find((s) => s.policy === 'large')
   return '<h3>GSM8K arithmetic</h3><p>' + percent(eco.accuracy) + ' exact match for EcoAgent vs. ' +
@@ -947,6 +962,36 @@ function datasetComparison(r) {
       })
     )
 }
+function routingSummary(r) {
+  const mix = r.modelMix
+  if (!mix) return ''
+  const coverage = r.coverage
+  const counts = (title, row) => tr([title, row.initial.small || 0, row.escalations,
+    row.final.small || 0, row.final.large || 0])
+  return '<section id="model-mix"><h3>Model usage</h3>' +
+    wrapTable(
+      ['Model', 'First attempt', 'Final attempt', 'Correct'],
+      [['small', '0.6B'], ['large', '4B']].map(([key, label]) =>
+        tr([label, mix.initial[key] || 0, mix.final[key] || 0, mix.finalCorrect[key] || 0])
+      )
+    ) +
+    '<p class="note">' + format(mix.escalations) + (mix.escalations === 1 ? ' retry' : ' retries') +
+    ' from 0.6B to 4B. Both attempts count toward energy and latency.' +
+    (mix.unserved ? ' Requests with no model call · ' + format(mix.unserved) + '.' : '') +
+    '</p>' +
+    (coverage
+      ? '<h3>Routing across workloads</h3>' + wrapTable(
+          ['Scope', '0.6B first', 'Retries', '0.6B final', '4B final'],
+          [counts('Public test', mix), counts('All public', coverage.public),
+            counts('Local test', r.followup?.local || coverage.local)]
+        ) + '<p class="note">All public includes training and validation prompts. Only the public test contributes to the headline score. Local prompts use the same frozen router.</p>'
+        + (r.followup
+          ? '<p class="note">Local results after the factual prompt fix · ' +
+            r.followup.localResults.map((s) => (s.policy === 'eco' ? 'EcoAgent ' : 'Task defaults ') +
+              s.correct + '/' + s.n).join(' · ') + '. Earlier results remain available in coverage.json.</p>'
+          : '')
+      : '') + '</section>'
+}
 function reportView(id) {
   const r = reportList.find((r) => r.id === id) || reportList[0]
   if (!r)
@@ -968,6 +1013,8 @@ function reportView(id) {
     'report.json',
     'calibration.jsonl',
     ...(r.repeatSample ? ['repeat-sample.json'] : []),
+    ...(r.coverage ? ['coverage.json'] : []),
+    ...(r.followup ? ['local-check.json'] : []),
     ...(r.protocol >= 4 ? ['matrix.jsonl', 'adaptive.jsonl', 'plan.json'] : [])
   ]
     .map((f) => '<a href="/export/' + r.id + '/' + f + '" download>' + icon('download') + f + '</a>')
@@ -1044,7 +1091,8 @@ function reportView(id) {
             : percent(r.repeatability.cv) + ' probe variation') +
           '</p>'
         : '') +
-      '<h3>Route distribution</h3>' +
+      routingSummary(r) +
+      '<h3>Final routes</h3>' +
       Object.keys(policies)
         .slice(1)
         .filter((k) => rows.some((s) => s.policy === k))
