@@ -98,7 +98,7 @@ def valid_id(value):
 
 def folder(run_id):
     if valid_id(run_id):
-        for v in ("v6", "v5", "v4", "v3"):
+        for v in ("v8", "v7", "v6", "v5", "v4", "v3"):
             path = RUNS / v / run_id
             if (path / "report.json").is_file():
                 return path
@@ -108,7 +108,7 @@ def folder(run_id):
 def reports():
     files = [
         f
-        for v in ("v6", "v5", "v4", "v3")
+        for v in ("v8", "v7", "v6", "v5", "v4", "v3")
         for f in (RUNS / v).glob("*/report.json")
         if valid_id(f.parent.name)
     ]
@@ -146,7 +146,7 @@ def configure(values):
     if not isinstance(values.get("budget", {}), dict):
         raise Invalid("Invalid budget.")
     if opts["suite"] == "public":
-        opts.update(optimizer="compact-v1", reasoning=True, shortCap=24)
+        opts.update(optimizer="complexity-v2", reasoning=True, shortCap=24)
     default_cap = 96 if opts["suite"] == "public" else 192 if opts["reasoning"] else 32
     opts["budget"] = budget({"maxOutput": default_cap} | values.get("budget", {}))
     return opts
@@ -201,7 +201,7 @@ class Runtime(ExitStack):
 
 def evaluate(rt, item, policy, b, idx, opts, signal, model=None):
     eco = policy == "eco"
-    optimized = opts.get("optimizer") == "compact-v1"
+    optimized = opts.get("optimizer", False)
     if optimized and item["category"] != "reasoning":
         b = b | {"maxOutput": min(b["maxOutput"], opts["shortCap"])}
     request = {
@@ -274,6 +274,17 @@ def stability(rt, signal=None):
     return stable(probes) | {"probes": probes}
 
 
+def model_mix(rows):
+    attempts = [r["attempts"] for r in rows if r["attempts"]]
+    return {
+        "initial": dict(Counter(a[0]["model"] for a in attempts)),
+        "final": dict(Counter(a[-1]["model"] for a in attempts)),
+        "escalations": sum(len(a) > 1 for a in attempts),
+        "unserved": len(rows) - len(attempts),
+        "finalCorrect": dict(Counter(r["model"] for r in rows if r["correct"])),
+    }
+
+
 def report_from(meta, fixed, adaptive, model):
     opts = meta["options"]
     measured = [r for r in fixed if r["split"] == "test"] + adaptive
@@ -291,6 +302,7 @@ def report_from(meta, fixed, adaptive, model):
         byCategory=by("category"),
         byDataset=by("dataset"),
         routes=dict(Counter(r.get("route", "rejected") for r in adaptive)),
+        **({"modelMix": model_mix(adaptive)} if meta["protocol"] >= 7 else {}),
         calibration=len(cal),
         calibrationJ=sum(r["joules"] for r in cal)
         if all(r["joules"] is not None for r in cal)
@@ -327,7 +339,7 @@ def benchmark(rt, values, progress=lambda p: None, signal=None, resume=None):
         raise Invalid("Invalid experiment ID.")
     started = now()
     run_id = resume or re.sub("[-:.]", "", started)
-    dest = RUNS / "v6" / run_id
+    dest = RUNS / "v8" / run_id
     plan = dest / "plan.json"
     if resume:
         if not plan.exists() or (dest / "report.json").exists():
@@ -339,7 +351,7 @@ def benchmark(rt, values, progress=lambda p: None, signal=None, resume=None):
     total = (len(sets["train"]) + len(sets["validation"]) + len(sets["test"]) * repeats) * len(FIXED)
     check = {
         "id": run_id,
-        "protocol": 6,
+        "protocol": 8,
         "options": opts,
         "hardware": rt.hardware(),
         "models": MODELS,
@@ -452,11 +464,86 @@ def benchmark(rt, values, progress=lambda p: None, signal=None, resume=None):
     return report
 
 
+def coverage_summary(development, test, local):
+    """Keep training-set routing counts separate from held-out accuracy estimates."""
+    return {
+        "public": model_mix(development + test),
+        "development": model_mix(development),
+        "local": model_mix([r for r in local if r["policy"] == "eco"]),
+        "localResults": summarize(local),
+    }
+
+
+def coverage(rt, run_id):
+    """Exercise a frozen profile on the remaining prompts and a separate local suite."""
+    path = folder(run_id)
+    report = load(path / "report.json")
+    output = path / "coverage.json"
+    opts = report["options"]
+    if output.exists() or report["protocol"] != 8 or opts["suite"] != "public" or opts["repeats"] != 1:
+        raise Invalid("Choose a single-pass public protocol 8 run without a coverage sample.")
+    sets = suite("public", opts["size"], opts["seed"])
+    matrix = records(path / "matrix.jsonl")
+    test = records(path / "adaptive.jsonl")
+    model = train(matrix, opts)
+    if (
+        fingerprint(sets) != report["dataHash"]
+        or fingerprint(matrix) != report["matrixHash"]
+        or fingerprint(test) != report["adaptiveHash"]
+        or model["version"] != report["router"]["version"]
+        or not model["profile"].get("complexity")
+        or rt.hardware() != report["hardware"]
+    ):
+        raise Invalid("Coverage needs the original validated profile, hardware and datasets.")
+    start = now()
+    development, local = [], []
+    for split in ("train", "validation"):
+        for item in shuffle(sets[split], opts["seed"]):
+            idx = rt.question_index(item)
+            row = evaluate(rt, item, "eco", opts["budget"], idx, opts, None, model)
+            development.append(row | {"split": split, "benchmark": run_id})
+            if len(development) % 100 == 0:
+                print("Coverage", len(development))
+    local = local_check(rt, run_id, model, opts)
+    summary = coverage_summary(development, test, local)
+    save(
+        output,
+        {
+            "id": run_id,
+            "started": start,
+            "finished": now(),
+            "idle": rt.idle,
+            "corpusHash": fingerprint(rt.corpus),
+            "routerVersion": model["version"],
+            "summary": summary,
+            "development": development,
+            "local": local,
+            "rowsHash": fingerprint(development + local),
+        },
+    )
+    return summary
+
+
+def local_check(rt, run_id, model, opts):
+    """Compare the frozen public profile with task defaults on the local suite."""
+    local = []
+    defaults = {k: v for k, v in model["profile"].items() if k != "complexity"}
+    defaults["allocation"] = defaults["allocation"] | {"plain": "large"}
+    control = model | {"version": "taskOnly", "profile": defaults}
+    for item in shuffle(suite()["test"], opts["seed"]):
+        for candidate in shuffle([model, control], opts["seed"] + len(local)):
+            row = evaluate(rt, item, "eco", opts["budget"], rt.index, opts, None, candidate)
+            if candidate is control:
+                row["policy"] = "taskOnly"
+            local.append(row | {"split": "local", "benchmark": run_id})
+    return local
+
+
 def repeat(rt, run_id):
     dest = folder(run_id)
     r = load(dest / "report.json")
     path = dest / "repeat-sample.json"
-    if path.exists() or r["protocol"] != 6:
+    if path.exists() or r["protocol"] not in (6, 7, 8):
         raise Invalid("Select a Python run without an existing repeat sample.")
     opts = r["options"]
     seed = opts["seed"]
