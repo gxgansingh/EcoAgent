@@ -14,6 +14,7 @@
         <a class="brand" href="#lab"><img src="/mark.svg" alt="" width="39" height="39" />EcoAgent</a>
         <nav>
           <a href="#lab"><i data-i="flask-conical"></i>Inference lab</a>
+          <a href="#codex"><i data-i="square-terminal"></i>Codex CLI</a>
           <a href="#benchmarks"><i data-i="chart-no-axes-combined"></i>Benchmarks</a>
           <a href="#history"><i data-i="history"></i>History</a>
         </nav>
@@ -123,6 +124,67 @@
           <span><i data-i="lock-keyhole"></i>Prompts and results stay on this device</span
           ><button id="about">How routing works<i data-i="arrow-up-right"></i></button>
         </div>
+      </section>
+      <section id="codex" hidden>
+        <div class="pagehead">
+          <div>
+            <h1>Codex CLI</h1>
+            <p>Track the tokens Codex reports for each task you run through EcoAgent.</p>
+          </div>
+          <a class="secondary" href="/api/codex.csv" download="EcoAgent-codex.csv"
+            ><i data-i="download"></i>Export CSV</a>
+        </div>
+        <div class="workspace">
+          <article class="composer">
+            <div class="between">
+              <h2><i data-i="square-terminal"></i>New task</h2>
+              <span class="cli-mode"><i data-i="lock-keyhole"></i>Read-only</span>
+            </div>
+            <div class="entry">
+              <textarea id="codexPrompt" maxlength="24000" aria-label="Codex task"
+                placeholder="Ask Codex about the EcoAgent workspace…"></textarea>
+              <div class="between">
+                <button id="codexExample">Try an example</button>
+                <span id="codexCount" class="mono">0 / 24,000</span>
+              </div>
+            </div>
+            <p class="note" id="codexDisclosure">Uses your installed CLI and its configured provider. Your prompt
+              and files Codex reads may leave this device and count toward account limits.</p>
+            <button id="codexRun" class="primary" aria-describedby="codexDisclosure" disabled>
+              <i data-i="play"></i>Run Codex <kbd>Ctrl ↵</kbd>
+            </button>
+          </article>
+          <article class="cli-summary">
+            <div class="between">
+              <h2><i data-i="layers"></i>Token usage</h2>
+              <span class="note" id="cliState">Checking CLI…</span>
+            </div>
+            <div id="codexSummary"></div>
+            <p class="note">Cached tokens count toward input. Reasoning tokens count toward output.
+              The total adds input and output once.</p>
+          </article>
+        </div>
+        <p id="codexStatus" role="status" hidden></p>
+        <article id="codexResult" class="spaced" hidden></article>
+        <article class="spaced cli-history">
+          <div class="between">
+            <h2><i data-i="history"></i>Tracked runs</h2>
+            <button id="codexRefresh" class="icon"><i data-i="rotate-ccw"></i>Refresh</button>
+          </div>
+          <div id="codexRows"></div>
+          <p class="note">Latest 100 runs. A dash means Codex did not report that count.
+            EcoAgent stores metrics only. Responses disappear on reload.</p>
+        </article>
+        <article class="spaced cli-terminal">
+          <div>
+            <h2><i data-i="square-terminal"></i>Run from PowerShell</h2>
+            <p>Run this command in the EcoAgent folder. The dashboard updates automatically.</p>
+          </div>
+          <div class="cli-command">
+            <code id="codexSample">.\ecoagent.cmd codex "Explain the routing logic"</code>
+            <button class="icon" id="copyCommand" aria-label="Copy terminal command"><i data-i="copy"></i></button>
+          </div>
+        </article>
       </section>
       <section id="benchmarks" hidden>
         <div class="pagehead">
