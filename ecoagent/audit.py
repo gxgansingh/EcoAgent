@@ -7,10 +7,11 @@ from pathlib import Path
 
 from .analysis import gate, group, summarize, train
 from .arithmetic import calculate, final_number
-from .benchmark import csv_text, folder, report_from, stable
+from .benchmark import coverage_summary, csv_text, folder, report_from, stable
 from .data import ready, records, score, suite
 from .energy import carbon, corrected
 from .retrieval import corpus
+from .routing import choose
 from .settings import (
     CONFIG,
     FIXED,
@@ -43,7 +44,7 @@ def validated_model(run_id):
         return {"version": "rules", "quality": None, "profile": {}}
     path = folder(run_id)
     r = load(path / "report.json")
-    require(r["protocol"] in (4, 5, 6) and r["id"] == run_id, "Invalid router run.")
+    require(r["protocol"] in (4, 5, 6, 7, 8) and r["id"] == run_id, "Invalid router run.")
     plan = load(path / "plan.json")
     require(
         plan["options"] == r["options"]
@@ -121,6 +122,93 @@ def check_arithmetic(row):
     require(row["answer"] == expected, "Numeric generation mismatch.")
 
 
+def check_routing(row, model):
+    """Check the attempted path against admission, the frozen model and the verifier."""
+    if row["policy"] != "eco":
+        return
+    require(row["routerVersion"] == model["version"], "Adaptive profile mismatch.")
+    first, retry, _, _ = choose(row["candidates"], row["kind"], row["budget"], model["profile"])
+    attempts = row["attempts"]
+    if first is None:
+        require(not attempts and row["status"] == "rejected", "Invalid budget rejection.")
+        return
+    require(bool(attempts) and len(attempts) <= 2, "Invalid adaptive attempt count.")
+    for call, candidate in zip(attempts, (first, retry)):
+        require(
+            candidate is not None and all(call[k] == candidate[k] for k in ("route", "model", "input")),
+            "Attempt inconsistent with router.",
+        )
+    require(
+        all(row[k] == attempts[-1][k] for k in ("route", "model"))
+        and sum(t["output"] for t in attempts) == row["output"] <= row["budget"]["maxOutput"],
+        "Final model or output allowance mismatch.",
+    )
+    if len(attempts) == 2:
+        probe = model["profile"].get("complexity", {}).get("probeCap")
+        capped = probe and first.get("extract") and attempts[0]["reason"] == "output"
+        require(
+            (attempts[0]["reason"] == "eos" or capped)
+            and attempts[0]["weak"]
+            and attempts[0]["weak"] == row.get("escalation"),
+            "Retry without a failed check.",
+        )
+    threshold = model["profile"].get("complexity", {}).get("threshold")
+    if first.get("extract") and threshold is not None:
+        call = attempts[0]
+        require(0 <= call["confidence"] <= 1, "Invalid extraction confidence.")
+        if not call["grounded"] or call["confidence"] < threshold:
+            require(call["weak"] and (len(attempts) == 2 or row.get("warning")), "Unchecked extraction.")
+
+
+def audit_coverage(sample, report, model, test, calibration, data):
+    dev, local = sample["development"], sample["local"]
+    require(
+        sample["id"] == report["id"]
+        and sample["routerVersion"] == model["version"]
+        and fingerprint(dev + local) == sample["rowsHash"]
+        and same(sample["summary"], coverage_summary(dev, test, local)),
+        "Coverage report changed.",
+    )
+    expected = {(r["item"], r["split"]) for r in calibration}
+    require(
+        len(dev) == len(expected) and {(r["item"], r["split"]) for r in dev} == expected,
+        "Incomplete development coverage.",
+    )
+    examples = {q["id"]: q for q in suite()["test"]}
+    require(
+        len(local) == 2 * len(examples)
+        and {(r["item"], r["policy"]) for r in local}
+        == {(item, policy) for item in examples for policy in ("taskOnly", "eco")},
+        "Incomplete local comparison.",
+    )
+    for row in dev + local:
+        require(row["benchmark"] == report["id"], "Incorrect coverage run.")
+        require(row["split"] == "local" or row["policy"] == "eco", "Incorrect coverage strategy.")
+        check_routing(row, model)
+        check_arithmetic(row)
+        source = examples if row["split"] == "local" else data
+        if source:
+            q = source[row["item"]]
+            require(
+                row["queryHash"] == fingerprint(clean(q["query"]))
+                and row["correct"] == (row["status"] == "completed" and score(row["answer"], q)),
+                "Coverage scoring mismatch.",
+            )
+        require(
+            sum(a["input"] + a["output"] for a in row["attempts"]) == row["tokens"]
+            and row["tokens"] <= row["budget"]["tokens"],
+            "Coverage token count mismatch.",
+        )
+        gross = {
+            "ms": row["ms"],
+            "cpuJ": row["grossCpuJ"],
+            "gpuJ": row["grossGpuJ"],
+            "joules": row["grossJ"],
+        }
+        net = corrected(gross, sample["idle"])
+        require(same(net["joules"], row["joules"]), "Coverage energy mismatch.")
+
+
 def audit(run_id):
     path = folder(run_id)
     r = load(path / "report.json")
@@ -194,11 +282,17 @@ def audit(run_id):
             require({(a["policy"], a["pass"]) for a in g} == expected, "Incomplete experiment design.")
         if v >= 5:
             if v >= 6 and opts["suite"] == "public":
-                require(opts.get("optimizer") == "compact-v1", "Unknown numeric protocol.")
+                expected_mode = {6: "compact-v1", 7: "complexity-v1", 8: "complexity-v2"}.get(v)
+                require(opts.get("optimizer") == expected_mode, "Unknown routing protocol.")
                 for row in rows:
                     check_arithmetic(row)
             model = train(matrix, opts)
+            if v >= 7:
+                for row in adaptive:
+                    check_routing(row, model)
             rebuilt = report_from(plan, matrix, adaptive, model)
+            if v >= 8 and (path / "coverage.json").exists():
+                audit_coverage(load(path / "coverage.json"), r, model, adaptive, cal, data)
             require(
                 same(rebuilt, {k: val for k, val in r.items() if k != "finished"}),
                 "Rebuilt report differs.",
@@ -214,6 +308,9 @@ def audit(run_id):
             sample = load(path / "repeat-sample.json")
             if v >= 5:
                 require(fingerprint(sample["rows"]) == sample["rowsHash"], "Repeat records changed.")
+                if v >= 7:
+                    for row in sample["rows"]:
+                        check_routing(row, model)
                 if v >= 6 and opts["suite"] == "public":
                     for row in sample["rows"]:
                         check_arithmetic(row)
