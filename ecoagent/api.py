@@ -32,6 +32,7 @@ EXPORTS = {
     "plan.json",
     "repeat-sample.json",
     "coverage.json",
+    "local-check.json",
 }
 
 
@@ -50,8 +51,10 @@ def dashboard_reports():
     for report in results:
         run_id = report["id"]
         report["pdfs"] = [name for name in PDFS if published_pdf(run_id, name)]
-        if report["protocol"] >= 8 and (folder(run_id) / "coverage.json").is_file():
+        if report.get("protocol", 0) >= 8 and (folder(run_id) / "coverage.json").is_file():
             report["coverage"] = load(folder(run_id) / "coverage.json")["summary"]
+            if (folder(run_id) / "local-check.json").is_file():
+                report["followup"] = load(folder(run_id) / "local-check.json")["summary"]
         if report["repeatSample"]:
             sample = load(folder(run_id) / "repeat-sample.json")
             cvs = [row["cv"] for row in sample["within"] if row["cv"] is not None]
