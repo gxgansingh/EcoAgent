@@ -378,13 +378,15 @@ kbd {
   height: 15px;
   color: var(--accent);
 }
-#run {
+#run,
+#codexRun {
   height: 49px;
   position: relative;
   font-size: 15px;
   font-weight: 750;
 }
-#run kbd {
+#run kbd,
+#codexRun kbd {
   position: absolute;
   right: 15px;
   color: #e1f5ed;
@@ -1302,7 +1304,8 @@ progress {
   .metrics b {
     font-size: 17px;
   }
-  #run kbd {
+  #run kbd,
+  #codexRun kbd {
     display: none;
   }
   .comparison .metrics b {
@@ -1380,4 +1383,260 @@ progress {
 }
 #report .actions:empty {
   display: none;
+}
+
+/* Codex uses its provider's token counters, separate from the local lab. */
+#codexPrompt {
+  background: transparent;
+  border: 0;
+  outline: 0;
+  padding: 0;
+  flex: 1;
+  font-size: 16px;
+  min-height: 98px;
+  resize: none;
+}
+.cli-mode,
+.cli-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #f4f6f5;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 4px 9px;
+  white-space: nowrap;
+}
+.cli-tag {
+  text-transform: capitalize;
+}
+.cli-tag.ok,
+.cli-mode {
+  background: var(--mint);
+  color: var(--green);
+}
+.cli-mode i[data-i] {
+  width: 14px;
+  height: 14px;
+}
+.cli-summary {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+}
+#cliState {
+  font-weight: 700;
+  color: #955019;
+}
+#cliState.available {
+  color: var(--green);
+}
+#cliState::before {
+  display: inline-block;
+  content: '';
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+  border-radius: 50%;
+  margin-right: 7px;
+}
+.cli-amount {
+  color: var(--muted);
+  font-weight: 650;
+}
+.cli-amount strong {
+  font-size: clamp(30px, 3vw, 42px);
+  line-height: 1.4;
+  letter-spacing: -1.5px;
+  font-weight: 800;
+  color: var(--ink);
+  margin-right: 4px;
+}
+.cli-meter {
+  display: flex;
+  gap: 1px;
+  background: #eaf0ec;
+  height: 10px;
+  margin: 17px 0 20px;
+  overflow: hidden;
+  border-radius: 6px;
+}
+.cli-meter span {
+  min-width: 2px;
+}
+.cli-input {
+  background: #087857;
+}
+.cli-cached {
+  background: #80d7af;
+}
+.cli-output {
+  background: #805bd2;
+}
+.cli-reasoning {
+  background: #c3adeb;
+}
+.cli-counters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 20px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.cli-counters b {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 7px;
+}
+.cli-fresh {
+  margin-top: 10px;
+}
+.cli-counters strong {
+  display: block;
+  font-size: 21px;
+  color: var(--ink);
+  letter-spacing: -0.6px;
+  font-variant-numeric: tabular-nums;
+}
+#codexStatus {
+  margin-top: 18px;
+  font-weight: 650;
+  color: var(--green);
+}
+#codexStatus.warn {
+  color: #955019;
+}
+#codexResult .answer {
+  max-height: 460px;
+  overflow: auto;
+  font: 14px/1.65 var(--mono);
+}
+.cli-empty {
+  text-align: center;
+  padding: 30px 10px;
+}
+.cli-history td:nth-child(n + 4),
+.cli-history th:nth-child(n + 4) {
+  text-align: right;
+}
+.cli-terminal,
+.cli-command {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  justify-content: space-between;
+}
+.cli-terminal p {
+  margin-top: 8px;
+}
+.cli-terminal {
+  margin-bottom: 30px;
+}
+.cli-command {
+  background: #14362c;
+  padding: 11px 14px;
+  border-radius: 10px;
+  color: #ecfbef;
+  min-width: 0;
+}
+.cli-command code {
+  overflow-wrap: anywhere;
+  font: 13px/1.6 var(--mono);
+}
+@media (min-width: 811px) and (max-width: 1020px) {
+  .head, nav {
+    gap: 16px;
+  }
+  nav a {
+    font-size: 13px;
+    gap: 5px;
+  }
+  .head nav i[data-i] {
+    display: none;
+  }
+}
+@media (max-width: 930px) {
+  .cli-terminal {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+@media (max-width: 670px) {
+  #codexRows table, #codexRows tbody {
+    display: block;
+  }
+  #codexRows thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  #codexRows tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-top: 1px solid var(--border);
+    padding: 12px 0;
+    gap: 10px 6px;
+  }
+  #codexRows td {
+    display: block;
+    padding: 0;
+    border: none;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  #codexRows td:first-child {
+    grid-column: span 2;
+  }
+  #codexRows td:nth-child(3) {
+    grid-column: 3;
+    grid-row: 1;
+    text-align: right;
+  }
+  #codexRows td:nth-child(n + 4)::before {
+    display: block;
+    content: attr(data-label);
+    font-size: 11px;
+    font-weight: 650;
+    color: var(--muted);
+  }
+  #codexRows td:nth-child(2) {
+    grid-column: span 3;
+    font-size: 12px;
+    color: var(--muted);
+  }
+}
+@media (max-width: 510px) {
+  .head nav {
+    justify-content: space-between;
+    gap: 3px;
+  }
+  .head nav a {
+    gap: 0;
+    font-size: clamp(10px, 3vw, 12px);
+    padding-inline: 0;
+  }
+  .head nav i[data-i] {
+    display: none;
+  }
+  .cli-counters {
+    gap: 12px 6px;
+    font-size: 12px;
+  }
+  .cli-summary,
+  .cli-terminal,
+  .cli-history {
+    padding: 18px;
+  }
+  #codexResult .metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
