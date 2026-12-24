@@ -523,7 +523,7 @@ function renderResult(r) {
       '</p>' +
       (r.attempts?.[0]?.confidence != null
         ? '<p class="note">0.6B token confidence · ' + percent(r.attempts[0].confidence) +
-          ' · ' + (r.attempts[0].grounded ? 'Source span found' : 'No independent source span') + '</p>'
+          (r.attempts[0].fact ? '' : r.attempts[0].grounded ? ' · Source span found' : ' · No independent source span') + '</p>'
         : '') +
       (r.cached
         ? ''
