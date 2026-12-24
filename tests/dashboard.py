@@ -29,7 +29,7 @@ def check(browser, url):
             )
 
     def responsive():
-        for width in [390, 768, 1024, 1280, 1440]:
+        for width in [390, 768, 820, 1024, 1280, 1440]:
             page.set_viewport_size({"width": width, "height": 960})
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), width
 
@@ -52,6 +52,28 @@ def check(browser, url):
         return message["data"]
 
     print("Active models", state()["engine"], state()["sources"], flush=True)
+    page.click('nav a[href="#codex"]')
+    page.wait_for_selector("#codexSummary .cli-amount")
+    page.click("#codexExample")
+    assert "EcoAgent" in page.input_value("#codexPrompt")
+    assert page.request.get(url + "/api/codex.csv").text().startswith("id,timestamp,source")
+    if os.getenv("ECO_TEST_CODEX") == "1":
+        page.fill("#codexPrompt", "Respond exactly ECOAGENT_OK. Do not use tools or access files.")
+        page.click("#codexRun")
+        page.wait_for_selector("#codexResult", timeout=180000)
+        assert "ECOAGENT_OK" in page.inner_text("#codexResult"), page.inner_text("#codexResult")
+        page.wait_for_selector("#codexRows tbody tr")
+        usage = page.request.get(url + "/api/codex").json()
+        row = usage["rows"][0]
+        assert row["status"] == "completed" and row["source"] == "dashboard"
+        assert row["total_tokens"] == row["input_tokens"] + row["output_tokens"] > 0
+        assert f"{row['total_tokens']:,}" in page.inner_text("#codexResult")
+        assert f"{usage['totals']['total_tokens']:,}" in page.inner_text("#codexSummary")
+        print("Codex browser counters", row, flush=True)
+    snapshot("codex")
+    page.set_viewport_size({"width": 390, "height": 960})
+    snapshot("codex-mobile")
+    responsive()
     page.click('nav a[href="#benchmarks"]')
     page.wait_for_selector("#report .plot")
     assert "Uncertainty versus the large model" in page.inner_text("#report")
@@ -206,7 +228,11 @@ def check(browser, url):
 
 if __name__ == "__main__":
     with TemporaryDirectory() as tmp, sync_playwright() as pw:
-        os.environ.update(ECO_LAB_DB=":memory:", ECO_ROUTER_FILE=str(Path(tmp) / "router.json"))
+        os.environ.update(
+            ECO_LAB_DB=":memory:",
+            ECO_ROUTER_FILE=str(Path(tmp) / "router.json"),
+            ECO_CODEX_DB=str(Path(tmp) / "codex.sqlite"),
+        )
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
