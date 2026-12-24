@@ -7,7 +7,7 @@ from statistics import mean, median, stdev
 
 import numpy as np
 
-from .agent import retry_allowed
+from .agent import probe_limit, retry_allowed, weakness
 from .data import shuffle
 from .routing import choose, features, task_group
 from .settings import CONFIG, FIXED, fingerprint
@@ -117,18 +117,23 @@ def replay(groups, profile, b, *, verify=True, no_rag=False, no_compression=Fals
             results.append({"status": "rejected", "correct": False, "joules": None})
             continue
         result = first
+        probe = probe_limit(best, retry, request_budget, profile) if verify else None
+        limited_probe = bool(probe and first["output"] >= probe)
+        spent = min(probe, first["output"]) if probe else first["output"]
         if (
             verify
             and retry
-            and first["status"] == "completed"
-            and first["attempts"][0]["weak"]
-            and retry_allowed(retry, first, first["tokens"], first["output"], request_budget)
+            and (
+                limited_probe
+                or (first["status"] == "completed" and weakness(first["attempts"][0], profile))
+            )
+            and retry_allowed(retry, first, first["input"] + spent, spent, request_budget)
         ):
             second = next(r for r in g if r["policy"] == retry["route"])
             if (
                 usable(second)
-                and first["tokens"] + second["tokens"] <= b["tokens"]
-                and first["output"] + second["output"] <= request_budget["maxOutput"]
+                and first["input"] + spent + second["tokens"] <= b["tokens"]
+                and spent + second["output"] <= request_budget["maxOutput"]
             ):
                 j = first["joules"] + second["joules"]
                 valid = (
@@ -202,6 +207,27 @@ def allocate(validation, fitted, options):
     }
 
 
+def calibrate_complexity(validation, selected, options):
+    """Prefer wider small-model coverage only at equal or better validation accuracy."""
+    budget = options["budget"]
+    reference = replay(validation, selected, budget)
+    direct = metrics([r for g in validation for r in g if r["policy"] == "large"])
+    ceiling = (direct["joules"] or 0) * (1 - CONFIG["target"]["savingsPercent"] / 100)
+    guarded = options.get("optimizer") == "complexity-v2"
+    limits = {"probeCap": 8} if guarded else {}
+    thresholds = (0.95, 0.97, 0.99) if guarded else (0.90, 0.93, 0.95, 0.97, 0.99)
+    for threshold in thresholds:
+        trial = selected | {"complexity": {"threshold": threshold, **limits}}
+        result = replay(validation, trial, budget)
+        if (
+            result["joules"] is not None
+            and result["joules"] <= ceiling
+            and result["accuracy"] >= reference["accuracy"]
+        ):
+            return trial
+    return selected | {"complexity": {"threshold": None, **limits}}
+
+
 def train(rows, options):
     training, validation = [
         group([r for r in rows if r["split"] == s], "item", "pass") for s in ("train", "validation")
@@ -221,9 +247,11 @@ def train(rows, options):
         key=lambda r: (-r["accuracy"], r["joules"], abs(r["quality"] - b["quality"])),
         default=None,
     )
-    if options.get("optimizer") == "compact-v1":
+    if options.get("optimizer") in ("compact-v1", "complexity-v1", "complexity-v2"):
         selected = allocate(validation, fitted, options)
         if selected:
+            if options["optimizer"] in ("complexity-v1", "complexity-v2") and options["verify"]:
+                selected = calibrate_complexity(validation, selected, options)
             fitted = selected
             proposed = dict(quality=b["quality"], **evaluate(fitted, b["quality"]))
             sweep = [proposed if entry["quality"] == b["quality"] else entry for entry in sweep]
@@ -373,7 +401,7 @@ def analyze(measured, router, options):
     savings = 100 * (1 - eco["joules"] / large["joules"]) if valid else None
     loss = 100 * (large["accuracy"] - eco["accuracy"])
     goal = CONFIG["target"]
-    if options.get("optimizer") == "compact-v1":
+    if options.get("optimizer") in ("compact-v1", "complexity-v1", "complexity-v2"):
         goal = goal | {"accuracyLossPoints": 0}
     target = goal | {
         "observedSavings": savings,
@@ -397,6 +425,9 @@ def analyze(measured, router, options):
         "noVerifier": replay(groups, p, adjusted, verify=False),
         "noLearning": replay(groups, rules, b, verify=options["verify"]),
     }
+    if p.get("complexity"):
+        task_only = {k: v for k, v in p.items() if k != "complexity"}
+        variants["taskOnly"] = replay(groups, task_only, adjusted, verify=options["verify"])
     sweep = [
         dict(quality=q, **replay(groups, p, b | {"quality": q}, verify=options["verify"]))
         for q in router["thresholds"]
