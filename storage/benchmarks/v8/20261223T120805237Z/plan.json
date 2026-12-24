@@ -1,0 +1,316 @@
+{
+  "id": "20261223T120805237Z",
+  "protocol": 8,
+  "options": {
+    "suite": "public",
+    "size": 300,
+    "repeats": 1,
+    "seed": 42,
+    "calibrate": true,
+    "verify": true,
+    "reasoning": true,
+    "optimizer": "complexity-v2",
+    "shortCap": 24,
+    "budget": {
+      "tokens": 1024,
+      "joules": 250,
+      "carbon": 40,
+      "latency": 5000,
+      "quality": 75,
+      "maxOutput": 96,
+      "intensity": 675
+    }
+  },
+  "hardware": {
+    "cpu": "13th Gen Intel(R) Core(TM) i5-13450HX",
+    "os": "Windows-11-10.0.28000-SP0",
+    "python": "3.13.18",
+    "backend": "Vulkan",
+    "devices": [
+      "NVIDIA GeForce RTX 4050 Laptop GPU"
+    ],
+    "runtime": "b13638",
+    "meters": {
+      "cpu": "Windows RAPL package 0",
+      "gpu": "NVML instantaneous power"
+    },
+    "packages": {
+      "faiss-cpu": "1.16.1",
+      "numpy": "2.5.5",
+      "scikit-learn": "1.10.0",
+      "nvidia-ml-py": "13.620.70"
+    }
+  },
+  "models": {
+    "small": {
+      "name": "Qwen3 0.6B",
+      "repo": "unsloth/Qwen3-0.6B-GGUF",
+      "rev": "50968a4468ef4233ed78cd7c3de230dd1d61a56b",
+      "file": "Qwen3-0.6B-Q4_K_M.gguf",
+      "bytes": 396705472,
+      "sha256": "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a"
+    },
+    "large": {
+      "name": "Qwen3 4B Instruct 2507",
+      "repo": "unsloth/Qwen3-4B-Instruct-2507-GGUF",
+      "rev": "a06e946bb6b655725eafa393f4a9745d460374c9",
+      "file": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+      "bytes": 2497281120,
+      "sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597"
+    },
+    "embedding": {
+      "name": "BGE Small English v1.5",
+      "repo": "CompendiumLabs/bge-small-en-v1.5-gguf",
+      "rev": "d32f8c040ea3b516330eeb75b72bcc2d3a780ab7",
+      "file": "bge-small-en-v1.5-q8_0.gguf",
+      "bytes": 36806944,
+      "sha256": "ec38e8da142596baa913124ae50550de284b6916bf59577ef2f0cb9660c2f514"
+    }
+  },
+  "configHash": "be3db7a848fa950a30a7fc92341a4b8f2c9d967440065826e2acdb4cb754498a",
+  "corpusHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "dataHash": "03d6307ccb2385a5ab706fec5c427ecccc48cb3cf69de10e6056873fb62e2a1b",
+  "total": 5400,
+  "started": "2026-12-23T12:08:05.237Z",
+  "idle": {
+    "cpuW": 9.887003757054858,
+    "gpuW": 2.415165762703998,
+    "samples": [
+      {
+        "ms": 601.4259999992646,
+        "cpuJ": 5.84355599997798,
+        "gpuJ": 1.4525434839982387,
+        "joules": 7.296099483976219,
+        "gpuMethod": "NVML instantaneous power",
+        "integralJ": 1.4525434839982387,
+        "counterJ": 6.136999999987893,
+        "gpuSamples": 37,
+        "shortWindow": false,
+        "sources": {
+          "cpu": "Windows RAPL package 0",
+          "gpu": "NVML instantaneous power"
+        }
+      },
+      {
+        "ms": 601.5809000000445,
+        "cpuJ": 5.852401001990074,
+        "gpuJ": 1.453254819300089,
+        "joules": 7.305655821290163,
+        "gpuMethod": "NVML instantaneous power",
+        "integralJ": 1.453254819300089,
+        "counterJ": 8.878000000026077,
+        "gpuSamples": 37,
+        "shortWindow": false,
+        "sources": {
+          "cpu": "Windows RAPL package 0",
+          "gpu": "NVML instantaneous power"
+        }
+      },
+      {
+        "ms": 600.8457000007184,
+        "cpuJ": 5.9095580003922805,
+        "gpuJ": 1.4536101215017103,
+        "joules": 7.363168121893991,
+        "gpuMethod": "NVML instantaneous power",
+        "integralJ": 1.4536101215017103,
+        "counterJ": 11.317000000039116,
+        "gpuSamples": 38,
+        "shortWindow": false,
+        "sources": {
+          "cpu": "Windows RAPL package 0",
+          "gpu": "NVML instantaneous power"
+        }
+      },
+      {
+        "ms": 601.0007999993832,
+        "cpuJ": 6.9307589988166,
+        "gpuJ": 1.4378769145485177,
+        "joules": 8.368635913365118,
+        "gpuMethod": "NVML instantaneous power",
+        "integralJ": 1.4378769145485177,
+        "counterJ": 18.709999999962747,
+        "gpuSamples": 42,
+        "shortWindow": false,
+        "sources": {
+          "cpu": "Windows RAPL package 0",
+          "gpu": "NVML instantaneous power"
+        }
+      },
+      {
+        "ms": 601.7680000004475,
+        "cpuJ": 6.6814520003972575,
+        "gpuJ": 1.4434061287010624,
+        "joules": 8.12485812909832,
+        "gpuMethod": "NVML instantaneous power",
+        "integralJ": 1.4434061287010624,
+        "counterJ": 10.724999999976717,
+        "gpuSamples": 42,
+        "shortWindow": false,
+        "sources": {
+          "cpu": "Windows RAPL package 0",
+          "gpu": "NVML instantaneous power"
+        }
+      },
+      {
+        "ms": 601.6001999996661,
+        "cpuJ": 5.75425200239988,
+        "gpuJ": 1.4380041616992005,
+        "joules": 7.192256164099081,
+        "gpuMethod": "NVML instantaneous power",
+        "integralJ": 1.4380041616992005,
+        "counterJ": 17.13600000005681,
+        "gpuSamples": 35,
+        "shortWindow": false,
+        "sources": {
+          "cpu": "Windows RAPL package 0",
+          "gpu": "NVML instantaneous power"
+        }
+      },
+      {
+        "ms": 601.294300000518,
+        "cpuJ": 5.944999003200792,
+        "gpuJ": 1.4579789197012936,
+        "joules": 7.402977922902085,
+        "gpuMethod": "NVML instantaneous power",
+        "integralJ": 1.4579789197012936,
+        "counterJ": 8.106999999959953,
+        "gpuSamples": 37,
+        "shortWindow": false,
+        "sources": {
+          "cpu": "Windows RAPL package 0",
+          "gpu": "NVML instantaneous power"
+        }
+      },
+      {
+        "ms": 601.2883000003058,
+        "cpuJ": 6.901417998014949,
+        "gpuJ": 1.4536102815507619,
+        "joules": 8.355028279565712,
+        "gpuMethod": "NVML instantaneous power",
+        "integralJ": 1.4536102815507619,
+        "counterJ": 10.705000000074506,
+        "gpuSamples": 36,
+        "shortWindow": false,
+        "sources": {
+          "cpu": "Windows RAPL package 0",
+          "gpu": "NVML instantaneous power"
+        }
+      },
+      {
+        "ms": 601.1734999992768,
+        "cpuJ": 7.3139609988138545,
+        "gpuJ": 1.4346880772983002,
+        "joules": 8.748649076112155,
+        "gpuMethod": "NVML instantaneous power",
+        "integralJ": 1.4346880772983002,
+        "counterJ": 17.271999999997206,
+        "gpuSamples": 45,
+        "shortWindow": false,
+        "sources": {
+          "cpu": "Windows RAPL package 0",
+          "gpu": "NVML instantaneous power"
+        }
+      }
+    ],
+    "timestamp": "2026-12-23T12:07:57.804Z"
+  },
+  "repeatability": {
+    "n": 10,
+    "mean": 85.82117723779382,
+    "sd": 5.474985020610893,
+    "cv": 0.06379526821731625,
+    "pass": true,
+    "probes": [
+      {
+        "ms": 998.2077999993635,
+        "joules": 82.3359335933094,
+        "grossJ": 94.61605516484711,
+        "cpuJ": 10.954712730676883,
+        "gpuJ": 71.38122086263252,
+        "output": 64,
+        "gpuMethod": "NVML instantaneous power"
+      },
+      {
+        "ms": 998.3906999987084,
+        "joules": 84.83977028522841,
+        "grossJ": 97.12214192356322,
+        "cpuJ": 12.114588397716808,
+        "gpuJ": 72.7251818875116,
+        "output": 64,
+        "gpuMethod": "NVML instantaneous power"
+      },
+      {
+        "ms": 1000.0338999998348,
+        "joules": 81.27136397937494,
+        "grossJ": 93.57395054267849,
+        "cpuJ": 11.350909072305804,
+        "gpuJ": 69.92045490706914,
+        "output": 64,
+        "gpuMethod": "NVML instantaneous power"
+      },
+      {
+        "ms": 1010.0300000012794,
+        "joules": 95.54542882363295,
+        "grossJ": 107.97098910369073,
+        "cpuJ": 24.677445594439604,
+        "gpuJ": 70.86798322919334,
+        "output": 64,
+        "gpuMethod": "NVML instantaneous power"
+      },
+      {
+        "ms": 1018.2996999992611,
+        "joules": 94.52024302854569,
+        "grossJ": 107.04753855985619,
+        "cpuJ": 23.63902004031482,
+        "gpuJ": 70.88122298823087,
+        "output": 64,
+        "gpuMethod": "NVML instantaneous power"
+      },
+      {
+        "ms": 1015.0959999991755,
+        "joules": 80.8523054303659,
+        "grossJ": 93.34018850118488,
+        "cpuJ": 16.327149033826437,
+        "gpuJ": 64.52515639653946,
+        "output": 64,
+        "gpuMethod": "NVML instantaneous power"
+      },
+      {
+        "ms": 992.8942999995343,
+        "joules": 88.67223299546524,
+        "grossJ": 100.88698698926181,
+        "cpuJ": 15.086317325145355,
+        "gpuJ": 73.58591567031988,
+        "output": 64,
+        "gpuMethod": "NVML instantaneous power"
+      },
+      {
+        "ms": 985.5026000004727,
+        "joules": 80.92087191425992,
+        "grossJ": 93.04469196162884,
+        "cpuJ": 11.872719093203457,
+        "gpuJ": 69.04815282105646,
+        "output": 64,
+        "gpuMethod": "NVML instantaneous power"
+      },
+      {
+        "ms": 986.6816000012477,
+        "joules": 86.36595345526044,
+        "grossJ": 98.50427776050269,
+        "cpuJ": 11.603337314977304,
+        "gpuJ": 74.76261614028313,
+        "output": 64,
+        "gpuMethod": "NVML instantaneous power"
+      },
+      {
+        "ms": 1001.9846000013786,
+        "joules": 82.88766887249528,
+        "grossJ": 95.21425327790001,
+        "cpuJ": 12.299204498468374,
+        "gpuJ": 70.58846437402691,
+        "output": 64,
+        "gpuMethod": "NVML instantaneous power"
+      }
+    ]
+  }
+}
