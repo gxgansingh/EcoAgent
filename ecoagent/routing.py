@@ -332,7 +332,9 @@ def plan(req, engine, index, profile, exam=None, reasoning=False, optimized=Fals
         body = evidence if rag else ctx
         extract = dynamic and route == "rag" and bool(body) and not choice and not arithmetic
         fact = bool(
-            guarded and policy == "eco" and route == simple == "small"
+            guarded
+            and policy == "eco"
+            and route == simple == "small"
             and re.match(r"^(who|what|where|which|when)\b", q, re.IGNORECASE)
         )
         if guarded and extract and not ctx:
