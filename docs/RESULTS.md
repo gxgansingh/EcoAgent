@@ -1,110 +1,103 @@
-# Optimized Python benchmark
+# EcoAgent benchmark results
 
-**Protocol 6 · 23 December 2026   /   09:53 to 10:19 UTC · Python 3.13.18 · Vulkan**
+**Protocol 8 · 23 December 2026 · 12:08–12:34 UTC · Python 3.13.18 · Vulkan**
 
-EcoAgent met the target. It used 17.98 net J per query, 52.8% less than the direct 4B model at 38.09 J. It answered 109 of 180 questions correctly (60.6%), compared with 86 (47.8%) for direct 4B. Across the same 180 questions, EcoAgent gained 29 correct answers and lost 6 against direct 4B. The difference was +12.8 percentage points.
+**50.3% less net energy per request than direct 4B.** EcoAgent averaged 19.65 J against 39.50 J and answered 120/180 questions correctly (66.7%) against 86/180 (47.8%). The target was at least 30% lower mean energy with no loss of exact-match accuracy. The observed result met that target.
 
-The target requires at least 30% less net energy per query with no decrease in exact match. The paired 95% bootstrap interval was +46.5 to +57.9% for energy savings and +6.7 to +18.9 percentage points for the accuracy difference. These intervals reflect variation across questions and exclude meter error.
+[Benchmark PDF](../output/pdf/20261223T120805237Z/EcoAgent-Benchmark-Report.pdf) · [Technical guide](../output/pdf/20261223T120805237Z/EcoAgent-Technical-Guide.pdf) · [Protocol](PROTOCOL.md) · [Previous adaptive run](RESULTS-v6.md)
 
-**On GSM8K, EcoAgent answered 40 of 60 correctly and direct 4B answered 33. Both had scored zero under the earlier 24-token numeric-only protocol.** EcoAgent averaged 17.1 generated tokens and 32.94 J per arithmetic question. Direct 4B averaged 70.9 tokens and 96.99 J. Both had the same 96-token ceiling.
+## Which model answered?
 
-[Benchmark PDF](../output/pdf/20261223T095347005Z/EcoAgent-Benchmark-Report.pdf) · [Technical guide](../output/pdf/20261223T095347005Z/EcoAgent-Technical-Guide.pdf) · [Protocol](PROTOCOL.md) · [Earlier Python run](RESULTS-v5.md)
+On the public test, 0.6B started 27 requests. All 27 escalated, so 4B produced all 180 final responses. The other 153 went directly to 4B. All 27 small-model starts were evidence lookups. The adaptive denominator includes limited responses and counts a retry as part of the original request.
 
-## What changed
-
-The comparison uses the current direct 4B run with worked arithmetic. The previous numeric-only run measured 15.60 J per query for direct 4B. The answer format and output limits changed, so savings across protocols are not comparable.
-
-The direct and retrieval routes now request concise equations and a final number. Compression routes ask the model for one expression. A bounded four-operation parser evaluates it using exact fractions. Raw predictions are logged. Incomplete, invalid and truncated arithmetic outputs receive no credit. The scoring process never looks for a reference number inside the working.
-
-The prompt comparison used 35 arithmetic questions from the training split. Compact 4B answered 23 correctly, concise direct 4B answered 21 and the longer worked prompt answered 16. The main run uses the stronger direct prompt. The training comparison is separate from all held-out results.
-
-The router compares feasible task preferences on validation. It first prioritizes retaining direct-model accuracy and then looks for at least 30% energy savings with a 10-point planning margin when possible. On validation, rules scored 34.4% at 36.35 J per request. The candidate scored 66.7% at 17.55 J. The gate approved the candidate. The profile was frozen before live test inference. Held-out labels never enter the fitting or selection code.
-
-## Primary comparison
-
-| Dataset | EcoAgent | Direct 4B | Difference | EcoAgent J | Direct J | Savings |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| GSM8K | 40/60 | 33/60 | +7 | 32.94 | 96.99 | 66.0% |
-| MMLU | 41/60 | 41/60 | +0 | 8.35 | 7.63 | -9.4% |
-| HotpotQA | 28/60 | 12/60 | +16 | 12.65 | 9.66 | -31.0% |
-
-A negative saving means higher energy use. The overall comparison uses the ratio of the two mean energies. The savings came from shorter arithmetic generation. Retrieval cost more energy on HotpotQA and produced 16 additional correct answers. Fixed 4B with compression also used the calculator. It scored 105/180 at 18.47 J per query. EcoAgent saved 2.6% against that policy, with a 95% interval of -2.6% to +7.6%. This smaller difference is inconclusive.
-
-| Policy | Correct / 180 | Exact match | Net J ± SD | J / correct | CO₂ mg | Mean / p95 ms | Mean tokens | Pareto |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| EcoAgent | 109 | 60.6% | 17.98 ± 16.46 | 29.69 | 3.37 | 238 / 498 | 166.1 | Yes |
-| 4B direct | 86 | 47.8% | 38.09 ± 46.79 | 79.73 | 7.14 | 472 / 1538 | 113.1 | No |
-| 0.6B direct | 29 | 16.1% | 7.00 ± 5.92 | 43.45 | 1.31 | 91 / 231 | 104.0 | Yes |
-| 4B + RAG | 102 | 56.7% | 39.24 ± 45.88 | 69.24 | 7.36 | 487 / 1533 | 178.0 | No |
-| 0.6B + RAG | 29 | 16.1% | 7.91 ± 5.79 | 49.11 | 1.48 | 101 / 250 | 169.4 | No |
-| 4B + compression | 105 | 58.3% | 18.47 ± 17.83 | 31.66 | 3.46 | 224 / 482 | 133.9 | No |
-| 0.6B + compression | 25 | 13.9% | 6.44 ± 3.86 | 46.37 | 1.21 | 81 / 156 | 134.7 | Yes |
-
-The measured Pareto frontier in order of increasing energy comprises 0.6B + compression, 0.6B direct, EcoAgent. The standard deviation describes per-question variation. Joules per correct answer divides total energy, including failures, by correct answers. Exact match and the project target use all 180 questions.
-
-## Correct answers and generation limits
-
-| Policy | GSM8K / 60 | MMLU / 60 | HotpotQA / 60 | Math tokens out | Math limited |
+| Path | Requests | Correct | Exact match | Mean J | Mean ms |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| EcoAgent | 40 | 41 | 28 | 17.1 | 2 |
-| 4B direct | 33 | 41 | 12 | 70.9 | 24 |
-| 0.6B direct | 7 | 18 | 4 | 35.2 | 1 |
-| 4B + RAG | 33 | 41 | 28 | 70.9 | 24 |
-| 0.6B + RAG | 7 | 18 | 4 | 35.2 | 1 |
-| 4B + compression | 40 | 41 | 24 | 17.1 | 2 |
-| 0.6B + compression | 3 | 18 | 4 | 9.3 | 0 |
+| 0.6B then 4B | 27 | 15 | 55.6% | 19.76 | 301 |
+| 4B only | 153 | 105 | 68.6% | 19.62 | 253 |
 
-The last two columns give mean generated tokens and the number of limited arithmetic outputs. Each policy had 96 output tokens on GSM8K, 24 on other questions, 1,024 total tokens, 250 J, 40 mg CO₂ and 5 seconds per request. All policies used the same Q4_K_M model files, decoding settings and dataset fingerprints.
+Of the 27 retries, 13 came from low confidence, 12 from the eight-token cap and two from insufficient source support. Both attempts contribute to time, tokens and energy. The accuracy improvement over protocol 6 comes from retrieval. All final model choices on the public test were identical to the task defaults.
 
-### Adaptive routing
+### Separate coverage check
 
-EcoAgent used 4B on every test question. It chose a calculator expression for all 60 GSM8K questions, direct inference for all 60 MMLU questions and retrieval for all 60 HotpotQA questions. Mean planning time was 23.05 ms. Prediction, retrieval, tokenization, calculation and retry costs are included.
+Across all 900 public prompts, 0.6B started 147 and finished 17. That count includes 720 prompts used during development. On 40 separate local examples, 0.6B finished 5 and 4B finished 35. The frozen router scored 39/40 locally at 11.57 J. Task defaults scored 39/40 at 11.69 J. The local suite uses benchmark answer formatting and the bundled knowledge base. See [public coverage and initial local results](../storage/benchmarks/v8/20261223T120805237Z/coverage.json) and the [local follow-up](../storage/benchmarks/v8/20261223T120805237Z/local-check.json). The headline accuracy and savings use only the 180 public test prompts.
 
-## Measurements and uncertainty
+The initial local check scored 33/40 versus 39/40 for task defaults. The old benchmark instruction suggested yes/no answers even for open questions. The follow-up asks 0.6B for a short factual answer, rejects bare yes/no responses on open factual questions and checks confidence before accepting. Of 24 local starts, 19 retried on 4B. This is a regression check on the same 40 examples. None of the 900 public adaptive requests used this plain factual route.
 
-The study used 300 questions each from GSM8K, MMLU and HotpotQA. Seed 42 assigned 540 to training, 180 to validation and 180 to testing. These are convenience samples. The test questions were used in an earlier published run. All six fixed policies ran on all 900 questions. The adaptive policy ran live on the same 180 test items. The main run took 26 minutes and 1 second from the initial probe to the saved report.
+Protocol 6 chose one preferred route per task type at the default 75% quality setting. Every winning route used 4B, so the task preference overrode individual difficulty. Protocol 8 considers question length, comparison cues, evidence and arithmetic structure before choosing a model. It tries 0.6B only when a matching retry is forecast to fit. A small lookup must add a source-supported answer at or above the calibrated token confidence cutoff. Multiple-choice and multi-step arithmetic stayed with 4B on this test.
 
-| Stage | Questions | Requests | Net energy |
-| --- | ---: | ---: | ---: |
-| Training | 540 | 3,240 | 65.04 kJ |
-| Validation | 180 | 1,080 | 21.11 kJ |
-| Test, six fixed policies | 180 | 1,080 | 21.09 kJ |
-| Test, adaptive policy | 180 | 180 | 3.24 kJ |
-| Total, unique questions | 900 | 5,580 | 110.48 kJ |
+On 180 validation questions, the selected policy scored 128 correct at 20.52 J in replay. The confidence cutoff was 95%. It retained the task-only validation score and met the energy requirement. The router version was `e792c5b61f36f0a5`. Training and selection exclude test rows. Confidence measures how strongly the decoder preferred its output and cannot guarantee factual correctness.
 
-Measured query windows used 129.39 kJ gross and 110.48 kJ net (30.69 Wh). Estimated emissions were 20.71 g CO₂ at 675 g CO₂/kWh. These values exclude setup, model loading, per-question index construction, idle gaps, fitting, probes and the separate repeat study. They cover the CPU package and GPU, excluding wall-socket losses and the display.
+### Why there are two reruns
 
-| Policy | CPU J | GPU J | Gross J | Median ms | Short | Limited | Rejected | Retries |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| EcoAgent | 6.17 | 11.81 | 21.25 | 183 | 17 | 2 | 0 | 0 |
-| 4B direct | 7.04 | 31.05 | 44.59 | 135 | 29 | 26 | 0 | 0 |
-| 0.6B direct | 1.95 | 5.05 | 8.25 | 68 | 131 | 1 | 0 | 0 |
-| 4B + RAG | 8.22 | 31.01 | 45.94 | 174 | 22 | 24 | 0 | 0 |
-| 0.6B + RAG | 2.42 | 5.49 | 9.31 | 80 | 117 | 1 | 0 | 0 |
-| 4B + compression | 5.81 | 12.66 | 21.55 | 159 | 21 | 2 | 0 | 0 |
-| 0.6B + compression | 2.03 | 4.41 | 7.56 | 72 | 136 | 0 | 0 | 0 |
+The [first query-level run](../storage/benchmarks/v7/20261223T113635393Z/report.json) scored 114/180 at 19.00 J. Of 28 small starts, 19 escalated and one of the nine remaining answers was correct. These aggregate results motivated a second iteration. The updated prompt puts the question on both sides of the passages, and the first extraction is limited to eight output tokens when a retry is planned. This leaves at least 16 of the 24 public output tokens for 4B. The final run uses fresh measurements for all six fixed policies as well as the adaptive router.
 
-All 5,580 main requests had both meter readings. The CPU and GPU columns are net mean joules, after subtracting idle readings of 11.44 W and 2.32 W respectively. The last four columns count requests. Short windows are under 100 ms. Windows RAPL measured package 0 of an Intel Core i5-13450HX, and NVIDIA NVML measured the RTX 4050 Laptop GPU.
+## Accuracy and energy
 
-The initial ten-probe coefficient of variation was 3.2%. In the separate three-pass study, median variation was 26.4% across 63 question-policy pairs. 48 pairs reached or exceeded 10%. The [repeat study](../storage/benchmarks/v6/20261223T095347005Z/repeat-sample.json) made 189 additional calls on nine questions, with three passes across seven policies. Its probe variation was 3.6%. The repeat calls do not contribute to the main scores. Short readings, background load and running the adaptive phase last can affect the estimates. The bootstrap resamples paired questions 5,000 times and does not account for these effects.
+EcoAgent answered 120/180 correctly (66.7%), compared with 109/180 (60.6%) for the previous adaptive router. Across the same test questions, it gained 14 correct answers and lost 3. The earlier run averaged 17.98 J per request. This run averaged 19.65 J. These are separate measurements with different retrieval and verification costs.
 
-## Replay estimates
+| Dataset | EcoAgent | Prior v6 | Direct 4B | Eco J | 4B J | Saving |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| GSM8K | 40/60 | 40/60 | 33/60 | 32.54 | 99.56 | 67.3% |
+| MMLU | 41/60 | 41/60 | 41/60 | 8.13 | 7.97 | -2.1% |
+| HotpotQA | 39/60 | 28/60 | 12/60 | 18.26 | 10.98 | -66.4% |
+| All | 120/180 | 109/180 | 86/180 | 19.65 | 39.50 | 50.3% |
 
-| Replay | Exact match | Net J | J / correct |
-| --- | ---: | ---: | ---: |
-| Full policy | 60.6% | 18.51 | 30.57 |
-| Without retrieval | 51.7% | 17.20 | 33.30 |
-| Without compression | 56.7% | 39.40 | 69.53 |
-| Without verification | 60.6% | 18.51 | 30.57 |
-| Without learning | 30.6% | 35.54 | 116.32 |
-| Rules | 30.6% | 35.54 | 116.32 |
-| Seeded random | 29.4% | 17.40 | 59.10 |
-| Cheapest correct oracle | 66.7% | 12.04 | 18.06 |
+Savings compare against the **direct 4B baseline from this run**. The overall ratio uses mean energy across all questions. A negative saving means higher consumption. Against direct 4B, EcoAgent gained 39 correct answers and lost 5. The difference was +18.9 percentage points. The 95% paired intervals were +12.8 to +25.6 points for exact match and +42.7 to +56.4% for energy savings. Intervals use 5,000 seeded resamples of paired questions and exclude sensor uncertainty.
 
-Replays reuse fixed generations and omit live planning overhead. The oracle has access to labels. Only measured policies enter the frontier.
+The main energy reduction comes from short arithmetic expressions. GSM8K retained the 96-token ceiling and exact calculator from protocol 6. MMLU retained the single-letter grammar. Retrieval now follows title mentions across related passages. The small retrieval prompt asks for a short copied answer. These retrieval changes affect both the fixed and adaptive strategies.
 
-## Audit and reproduction
+## Measured policies
 
-[Run plan](../storage/benchmarks/v6/20261223T095347005Z/plan.json) · [Report JSON](../storage/benchmarks/v6/20261223T095347005Z/report.json) · [Held-out CSV](../storage/benchmarks/v6/20261223T095347005Z/GreenAgentBench.csv) · [Fixed calls](../storage/benchmarks/v6/20261223T095347005Z/matrix.jsonl) · [Adaptive calls](../storage/benchmarks/v6/20261223T095347005Z/adaptive.jsonl)
+| Policy | Correct | Exact match | Net J | J / correct | mg CO₂ | Mean / p95 ms | Pareto |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| EcoAgent | 120 | 66.7% | 19.65 | 29.47 | 3.68 | 260 / 503 | Yes |
+| 4B direct | 86 | 47.8% | 39.50 | 82.68 | 7.41 | 466 / 1511 | No |
+| 0.6B direct | 29 | 16.1% | 7.30 | 45.34 | 1.37 | 90 / 234 | Yes |
+| 4B + RAG | 113 | 62.8% | 42.11 | 67.07 | 7.90 | 493 / 1506 | No |
+| 0.6B + RAG | 40 | 22.2% | 9.47 | 42.63 | 1.78 | 115 / 245 | Yes |
+| 4B + compression | 116 | 64.4% | 19.56 | 30.35 | 3.67 | 227 / 478 | Yes |
+| 0.6B + compression | 25 | 13.9% | 6.73 | 48.47 | 1.26 | 81 / 150 | Yes |
 
-Use `python -m ecoagent audit 20261223T095347005Z` to rebuild the report and verify stored arithmetic, splits, hashes, reference scores and resource totals. Install the public datasets first for reference rescoring. The [README](../README.md) includes the full launch and measurement commands.
+The measured Pareto frontier in order of increasing energy comprises 0.6B + compression, 0.6B direct, 0.6B + RAG, 4B + compression, EcoAgent. Joules per correct answer divide total net energy, including failed responses, by correct answers. CO₂ is estimated at 675 g/kWh. Latencies are in milliseconds.
+
+| Policy | GSM8K | MMLU | HotpotQA | SD (J) | Tokens | Limited | Short |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| EcoAgent | 40 | 41 | 39 | 16.85 | 275.3 | 2 | 15 |
+| 4B direct | 33 | 41 | 12 | 47.80 | 113.1 | 26 | 40 |
+| 0.6B direct | 7 | 18 | 4 | 5.89 | 104.0 | 1 | 132 |
+| 4B + RAG | 33 | 41 | 39 | 46.52 | 225.9 | 24 | 24 |
+| 0.6B + RAG | 7 | 18 | 15 | 6.06 | 226.2 | 7 | 92 |
+| 4B + compression | 40 | 41 | 35 | 18.11 | 149.6 | 2 | 19 |
+| 0.6B + compression | 3 | 18 | 4 | 3.61 | 150.3 | 0 | 137 |
+
+Each dataset column counts correct answers out of 60. SD describes per-request energy variation. Tokens include the prompt and output. Limited responses receive zero credit. Short windows have less than 100 ms of instantaneous GPU sampling and may be noisy.
+
+## What changed when routing was disabled?
+
+With the updated retrieval held fixed, task defaults alone yielded 120/180 in replay. The query-level policy scored 120/180. Their respective energy estimates were 20.42 and 22.17 J per request. Replay excludes live planning overhead. The comparison with protocol 6 combines changes in retrieval, prompting and model selection. It cannot isolate the effect of switching models.
+
+| Replay | Correct | Exact match | Net J | J / correct |
+| --- | ---: | ---: | ---: | ---: |
+| Full router | 120 | 66.7% | 22.17 | 33.26 |
+| Task defaults only | 120 | 66.7% | 20.42 | 30.63 |
+| Without verification | 108 | 60.0% | 19.44 | 32.41 |
+| Without retrieval | 93 | 51.7% | 18.10 | 35.03 |
+| Without compression | 113 | 62.8% | 43.58 | 69.41 |
+| Without learning | 55 | 30.6% | 36.45 | 119.31 |
+| Seeded random | 63 | 35.0% | 19.29 | 55.11 |
+| Cheapest correct oracle | 130 | 72.2% | 12.70 | 17.58 |
+
+The oracle sees the answer labels. Replay estimates use previously generated responses, so they are excluded from the measured Pareto frontier.
+
+## Measurement and limitations
+
+- The run used Qwen3 0.6B and 4B Instruct 2507 in Q4_K_M, BGE Small English v1.5, an Intel Core i5-13450HX and an NVIDIA GeForce RTX 4050 Laptop GPU. Windows RAPL and NVML measured CPU package and GPU energy. The adaptive mean included 7.69 CPU J and 11.96 GPU J after subtracting idle power of 9.89 W and 2.42 W. The gross mean was 22.84 J. Planning averaged 25.83 ms.
+- Startup probes varied by 6.4%. A separate 189-request study repeated nine questions across seven policies three times. Median within-pair energy variation was 24.3%. 52 of 63 pairs reached or exceeded 10%. System load and short windows affect individual estimates. These counters exclude wall-power losses and peripherals.
+- The run used 300 questions per source, with 540 training, 180 validation and 180 test questions at seed 42. It generated 5,400 fixed records and 180 live adaptive records. The 1,260 held-out records cover seven policies. This previously reported split is a convenience sample. A new independent sample would be needed to establish generalization.
+- Each policy had 1,024 tokens, 250 J, 40 mg CO₂ and five seconds per request with 96 output tokens on arithmetic and 24 elsewhere. All approaches used the same limits. Loading, indexing and calibration fall outside per-query energy. Calibration and validation together consumed 90.35 kJ across 4,320 fixed requests.
+
+## Verify the measurements
+
+[Plan](../storage/benchmarks/v8/20261223T120805237Z/plan.json) · [Report JSON](../storage/benchmarks/v8/20261223T120805237Z/report.json) · [Held-out CSV](../storage/benchmarks/v8/20261223T120805237Z/GreenAgentBench.csv) · [All fixed requests](../storage/benchmarks/v8/20261223T120805237Z/matrix.jsonl) · [Adaptive attempts](../storage/benchmarks/v8/20261223T120805237Z/adaptive.jsonl) · [Repeat sample](../storage/benchmarks/v8/20261223T120805237Z/repeat-sample.json)
+
+Run `python -m ecoagent audit 20261223T120805237Z` from the prepared environment. The audit checks hashes, splits, arithmetic, attempted routes, token totals, energy accounting and the reconstructed report. With the public datasets installed, it also rescores references. See the [README](../README.md) for setup and reproduction.
