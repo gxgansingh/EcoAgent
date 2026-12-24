@@ -34,7 +34,7 @@ The launcher selects an NVIDIA device when available. Set `$env:ECO_BACKEND='cpu
 
 - **Inference lab** compares six strategies. Run **Quick fact** with Balanced, **Reasoning** with Quality, then **Local RAG** to inspect the supporting passage. The bundled Kestrel record lists 32 panels. **Compression** loads a longer sample and explicitly selects the compact route.
 - **Advanced** controls the quality target, grid factor, output cap, one optional retry and a five-minute in-memory cache. The lab’s saving estimate is a forecast against direct 4B inference. Benchmarks measure each alternative.
-- **Benchmarks** compares accuracy, energy and latency, shows Pareto points, and separates measured outcomes from replay estimates. **Use this router** activates an approved version and **Restore previous router** rolls it back. Rules are the initial default.
+- **Benchmarks** shows first and final model counts, retry totals, accuracy, energy, latency and the Pareto frontier. Select the public **Protocol 8** run and click **Use this router** if it is inactive. **Restore previous router** rolls it back. Fresh installations start with rules until a profile is activated.
 - **History** displays recent requests. Explicit ratings inform quality estimates. History CSV exports omit prompt and answer text. The private SQLite file is not part of a portable installation.
 
 | Profile | Total tokens | Output tokens | Energy | CO₂ | Time | Quality target |
@@ -56,17 +56,20 @@ $python = '.\.venv\Scripts\python.exe'
 & $python -m ecoagent audit
 ```
 
-For a short pipeline check use `--suite public --size 5`. A full run makes 5,400 fixed calls and 180 adaptive requests. Public arithmetic defaults to 96 output tokens. Other answers use at most 24. The direct and retrieval routes use concise arithmetic steps, while compression routes generate an expression for the bounded local calculator. All policies have the same per-task limits. The public selector uses validation results to choose preferred routes and retains resource checks on every request.
+For a short pipeline check use `--suite public --size 5`. A full run makes 5,400 fixed calls and 180 adaptive requests. Public arithmetic defaults to 96 output tokens. Other answers use at most 24. Direct and retrieval strategies use concise arithmetic steps. Compression strategies generate one expression for the bounded local calculator. Every policy uses the same per-task limits.
+
+The router uses validation to pick task defaults and a confidence cutoff. Short evidence lookups can start with 0.6B if both the first call and a matching retry are forecast to fit. The verifier checks the answer against the text and the confidence cutoff before spending the remaining budget on 4B. In the lab, try **Calculate 12 times 5.** and **Compare solar and wind power in two sentences.** under Balanced. Expand **Routing decision** to inspect the difference. The confidence cutoff and the quality setting serve different purposes. Neither guarantees a correct answer.
 
 | Command after `python -m ecoagent` | Purpose |
 |---|---|
-| `bench --resume RUN_ID` | Continue an interrupted protocol 6 experiment in its original configuration |
+| `bench --resume RUN_ID` | Continue an interrupted protocol 8 experiment in its original configuration |
 | `repeat --run RUN_ID` | Repeat a seeded subsample three times, separately from the main scores |
+| `coverage --run RUN_ID` | Count model use across all public prompts and compare the frozen profile with task defaults on 40 local examples |
 | `compare` | Run both uncalibrated and calibrated three-pass local evaluations |
 | `sensitivity` | Compare strict arithmetic scoring with the exploratory last-number check |
 | `audit` | Rebuild summaries and verify saved results. Installing public data also enables reference rescoring |
 
-Replace RUN_ID with the name of a folder under `storage/benchmarks/v6/`. To verify the published results, use `python -m ecoagent audit 20261223T095347005Z`. Every new run saves model versions, settings, split fingerprints, idle readings and logs. The [evaluation protocol](docs/PROTOCOL.md) explains the method. Earlier reports remain available in the dashboard and the [protocol 5](docs/RESULTS-v5.md) and [protocol 4](docs/RESULTS-v4.md) archives.
+Replace RUN_ID with the name of a folder under `storage/benchmarks/v8/`. To verify the published results, use `python -m ecoagent audit 20261223T120805237Z`. Every new run saves model versions, settings, split fingerprints, idle readings and logs. The [evaluation protocol](docs/PROTOCOL.md) explains the method. Earlier reports remain available in the dashboard and the [protocol 6](docs/RESULTS-v6.md), [protocol 5](docs/RESULTS-v5.md) and [protocol 4](docs/RESULTS-v4.md) archives.
 
 ## Check the installation
 
