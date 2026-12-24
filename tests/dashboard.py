@@ -191,7 +191,8 @@ def check(browser, url):
                 assert all("expression" not in t for t in calculation.get("attempts", []))
                 if profile.get("complexity"):
                     fact = run({"query": "What is the capital of Japan? Reply in one word."})
-                    assert fact["model"] == "small", fact
+                    assert fact["attempts"][0]["model"] == "small", fact
+                    assert "tokyo" in fact["answer"].lower(), fact
                     hard = run({"query": "Compare solar and wind power in two sentences."})
                     assert hard["model"] == "large", hard
             page.click("#rollback")
