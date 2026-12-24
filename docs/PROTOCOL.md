@@ -61,6 +61,8 @@ The learning curve varies the number of training questions while keeping the val
 
 ## Measurement and uncertainty
 
+For open factual requests starting with who, what, where, when or which, the small direct route uses a short-answer instruction and rejects a bare yes or no. The local follow-up also checks confidence and limits the first generation. The original and corrected local diagnostics are both archived. No public adaptive request used this direct small route.
+
 The separate coverage check runs the frozen public profile on all 720 training and validation questions and combines their model counts with the 180 existing test requests. Development responses describe model usage only. They cannot serve as independent evidence of accuracy. The same check compares the profile with its task defaults on the 40 bundled local test items, using the public answer formatting and limits. Neither set of extra requests contributes to the primary score or frontier.
 
 - CPU energy comes from the package 0 counter, via Windows RAPL or Linux powercap. NVIDIA energy uses NVML device 0. On systems with multiple GPUs check that this is the inference device.
