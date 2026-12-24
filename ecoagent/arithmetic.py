@@ -81,6 +81,20 @@ def calculate(text):
     return decimal_text(value)
 
 
+def literal_result(query):
+    """Independent check for an unambiguous question with one explicit operation."""
+    match = re.fullmatch(
+        r"(?:calculate |compute |what is )?(-?\d+(?:\.\d+)?)\s*"
+        r"([+*/×÷-]|times|plus|minus|divided by)\s*(-?\d+(?:\.\d+)?)[?.]?",
+        query.strip().lower(),
+    )
+    if not match:
+        return None
+    left, op, right = match.groups()
+    symbols = {"times": "*", "plus": "+", "minus": "-", "divided by": "/", "×": "*", "÷": "/"}
+    return calculate(left + symbols.get(op, op) + right)
+
+
 def final_number(text):
     """Accept an explicit final line only. Never mine intermediate steps for numbers."""
     line = text.strip().split("\n")[-1].strip()
