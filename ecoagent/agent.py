@@ -37,6 +37,8 @@ def weakness(attempt, profile):
     if attempt["weak"]:
         return attempt["weak"]
     threshold = profile.get("complexity", {}).get("threshold")
+    if attempt.get("fact") and attempt.get("confidence", 0) < (threshold or 0.95):
+        return "Low factual answer confidence"
     if attempt["route"] == "rag" and threshold is not None:
         if not attempt.get("grounded"):
             return "No independent answer span in the evidence"
@@ -48,7 +50,7 @@ def weakness(attempt, profile):
 def probe_limit(first, retry, budget, profile):
     """Keep enough token budget for a verified second attempt."""
     limit = profile.get("complexity", {}).get("probeCap")
-    if not limit or not first.get("extract") or not retry:
+    if not limit or not (first.get("extract") or first.get("fact")) or not retry:
         return None
     space = min(budget["maxOutput"], budget["tokens"] - first["input"] - retry["input"])
     return min(limit, space - retry["expected"]) if space > retry["expected"] else None
@@ -144,7 +146,7 @@ def infer(
                 "expression"
                 if current["calculator"]
                 else "extract"
-                if current.get("extract")
+                if current.get("extract") or current.get("fact")
                 else None
                 if current["arithmetic"]
                 else "choice"
@@ -177,7 +179,11 @@ def infer(
                 if exam
                 else row["kind"] == "reasoning" and bool(re.search(r"\d", req["query"])),
             )
-            if fmt == "extract":
+            if current.get("fact"):
+                calculation.update(fact=True, confidence=extra[0] if extra else 0.0)
+                if answer.casefold().strip(".! ") in ("yes", "no"):
+                    weak = "Expected a specific fact"
+            elif fmt == "extract":
                 calculation.update(
                     confidence=extra[0] if extra else 0.0,
                     grounded=grounded(answer, req["query"], req["context"], row["hits"]),
