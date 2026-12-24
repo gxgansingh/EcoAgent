@@ -4,13 +4,11 @@ EcoAgent runs local Qwen models under token, energy, carbon and latency budgets.
 
 ## Python benchmark results
 
-The [900-question benchmark](docs/RESULTS.md) used 540 training, 180 validation and 180 held-out questions. EcoAgent met the target. It used 17.98 net J per query, 52.8% less than the direct 4B model at 38.09 J. It answered 109 of 180 questions correctly (60.6%), compared with 86 (47.8%) for direct 4B.
+The [900-question benchmark](docs/RESULTS.md) used 540 training, 180 validation and 180 test questions. EcoAgent answered **120/180 correctly (66.7%)** at **19.65 J per request**. Direct 4B answered 86/180 correctly at 39.50 J. The measured saving of 50.3% met the 30% target with no accuracy loss.
 
-On GSM8K, EcoAgent answered 40 of 60 correctly and direct 4B answered 33. Both had scored zero under the earlier 24-token numeric-only protocol. The new public benchmark compares against a fresh direct 4B run with worked equations. It requires at least 30% less energy per query with no accuracy loss. The paired 95% bootstrap interval was +46.5 to +57.9% for energy savings and +6.7 to +18.9 percentage points for the accuracy difference. These intervals reflect variation across questions and exclude meter error.
+On the public test, 0.6B started 27 requests. All 27 escalated, so 4B produced all 180 final responses. The other 153 went directly to 4B. Across all 900 public prompts, 0.6B started 147 and finished 17. That count includes 720 prompts used during development. On 40 separate local examples, 0.6B finished 5 and 4B finished 35. The previous router scored 109/180. The gain on the public test came from improved retrieval. No model switch saved energy on those 180 questions.
 
-EcoAgent used 4B on every test question. It chose a calculator expression for all 60 GSM8K questions, direct inference for all 60 MMLU questions and retrieval for all 60 HotpotQA questions. Fixed 4B with compression also used the calculator. It scored 105/180 at 18.47 J per query. EcoAgent saved 2.6% against that policy, with a 95% interval of -2.6% to +7.6%. This smaller difference is inconclusive.
-
-Open [Benchmarks](http://127.0.0.1:4321/#benchmarks) after starting the app for all seven policies, the Pareto frontier and exports. See the [benchmark report](output/pdf/20261223T095347005Z/EcoAgent-Benchmark-Report.pdf), [technical guide](output/pdf/20261223T095347005Z/EcoAgent-Technical-Guide.pdf) and [earlier Python results](docs/RESULTS-v5.md).
+Open [Benchmarks](http://127.0.0.1:4321/#benchmarks) after starting EcoAgent to inspect the model counts, accuracy, Pareto frontier and exports. See the [benchmark report](output/pdf/20261223T120805237Z/EcoAgent-Benchmark-Report.pdf), [technical guide](output/pdf/20261223T120805237Z/EcoAgent-Technical-Guide.pdf) and [prior run](docs/RESULTS-v6.md).
 
 ## Start on Windows
 
