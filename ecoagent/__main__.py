@@ -11,7 +11,7 @@ import webbrowser
 import httpx
 
 from .audit import audit
-from .benchmark import Runtime, benchmark, configure, folder, repeat, reports, stability
+from .benchmark import Runtime, benchmark, configure, coverage, folder, repeat, reports, stability
 from .data import download_datasets, records, suite
 from .energy import Meter
 from .inference import executable, setup, verify
@@ -102,6 +102,7 @@ def main():
         commands.add_parser(name)
     commands.add_parser("audit").add_argument("id", nargs="?")
     commands.add_parser("repeat").add_argument("--run", required=True)
+    commands.add_parser("coverage").add_argument("--run", required=True)
     bench = commands.add_parser("bench")
     bench.add_argument("--resume")
     bench.add_argument("--suite", choices=["public", "local"], default="local")
@@ -182,6 +183,9 @@ def main():
             return
         if cmd == "repeat":
             print(repeat(rt, args.run)["summary"])
+            return
+        if cmd == "coverage":
+            print(coverage(rt, args.run))
             return
         for learn in [False, True] if cmd == "compare" else [None]:
             options = {"repeats": 3, "calibrate": learn} if cmd == "compare" else opts
