@@ -386,6 +386,7 @@ $('examples').onclick = (e) => {
   showMap()
 }
 function refreshControls() {
+  refreshCodexControls()
   const running = busy === 'query'
   $('runtimeLabel').textContent = state.error
     ? 'Setup required'
@@ -1347,12 +1348,157 @@ async function loadHistory() {
     location.hash = 'lab'
   }
 }
+let codexInstalled = false
+let codexTimer, codexRefreshId = 0
+
+function refreshCodexControls() {
+  const running = busy === 'codex'
+  const prompt = $('codexPrompt')
+  prompt.disabled = running
+  $('codexExample').disabled = running
+  $('codexCount').textContent = format(prompt.value.length) + ' / 24,000'
+  $('codexRun').disabled = !running && (!!busy || !codexInstalled || !prompt.value.trim())
+  $('codexRun').classList.toggle('stop', running)
+  html('codexRun', running ? icon('square') + 'Stop Codex' : icon('play') + 'Run Codex <kbd>Ctrl ↵</kbd>')
+}
+
+function usageBreakdown(totals) {
+  const { input_tokens: input, cached_input_tokens: cached, output_tokens: output,
+    reasoning_output_tokens: reasoning, total_tokens: total } = totals
+  const parts = [
+    ['Input', input, 'input'],
+    ['Cached input', cached, 'cached'],
+    ['Output', output, 'output'],
+    ['Reasoning output', reasoning, 'reasoning']
+  ]
+  const segments = [['input', input - (cached || 0)], ['cached', cached], ['output', output]]
+  const meter = total > 0 ? segments.map(([key, n]) => n > 0
+    ? '<span class="cli-' + key + '" style="width:' + (100 * n / total) + '%"></span>' : '').join('') : ''
+  return '<div class="cli-amount"><strong>' + format(total) + '</strong> total tokens</div>' +
+    '<p class="note">' + format(totals.measured) + ' of ' + format(totals.runs) +
+    (totals.runs === 1 ? ' run measured' : ' runs measured') + ' · All time' +
+    (totals.partial ? ' · ' + totals.partial + ' partial' : '') + '</p>' +
+    '<div class="cli-meter" aria-hidden="true">' + meter + '</div>' +
+    '<div class="cli-counters">' + parts.map(([label, n, key]) =>
+      '<div><span><b class="cli-' + key + '"></b>' + label + '</span><strong>' + format(n) +
+      '</strong></div>').join('') + '</div>' +
+    (cached != null ? '<p class="note cli-fresh">' + format(input - cached) +
+      ' uncached input tokens · ' + (input ? percent(cached / input) : '0%') + ' of input cached</p>' : '')
+}
+
+function showCodexReport(report) {
+  codexInstalled = report.installed
+  $('cliState').textContent = codexInstalled ? 'CLI detected' : 'CLI unavailable'
+  $('cliState').classList.toggle('available', codexInstalled)
+  html('codexSummary', usageBreakdown(report.totals))
+  if (!codexInstalled && !busy) codexStatus('Codex CLI was not found on PATH. Install it and restart EcoAgent.', true)
+  const headers = ['Started', 'Source', 'Status', 'Input', 'Cached', 'Output', 'Reasoning', 'Total', 'Time']
+  const scroll = $('codexRows').querySelector('.scroll')?.scrollLeft ?? 0
+  html('codexRows', report.rows.length
+    ? wrapTable(
+      headers,
+      report.rows.map((r) => tr([
+        esc(date(r.timestamp)), r.source === 'terminal' ? 'Terminal' : 'Dashboard',
+        '<span class="cli-tag' + (r.status === 'completed' ? ' ok' : '') + '">' + esc(r.status) + '</span>' +
+          (r.reported_turns && r.reported_turns < r.turns ? ' · partial' : ''),
+        format(r.input_tokens), format(r.cached_input_tokens), format(r.output_tokens),
+        format(r.reasoning_output_tokens), '<b>' + format(r.total_tokens) + '</b>',
+        format(r.duration_ms / 1000, 2) + ' s'
+      ])))
+    : '<p class="cli-empty">Run a task here or from PowerShell to see token counts.</p>')
+  $('codexRows').querySelectorAll('td').forEach((cell) => { cell.dataset.label = headers[cell.cellIndex] })
+  if (scroll && report.rows.length) $('codexRows').querySelector('.scroll').scrollLeft = scroll
+  refreshCodexControls()
+}
+
+function codexStatus(message, error = false) {
+  $('codexStatus').textContent = message
+  $('codexStatus').classList.toggle('warn', error)
+  $('codexStatus').hidden = !message
+}
+
+async function loadCodex() {
+  const id = ++codexRefreshId
+  try {
+    const report = await get('codex')
+    if (id === codexRefreshId) showCodexReport(report)
+  } catch {
+    if (id === codexRefreshId) codexStatus('Could not load Codex usage. Check the server and refresh.', true)
+  }
+}
+
+function showCodexResult({ run, answer, error }) {
+  $('codexResult').hidden = false
+  html('codexResult',
+    '<div class="between"><h2>' + icon('message-square') + 'Codex response</h2>' +
+    '<span class="note">' + format(run.duration_ms / 1000, 2) + ' s · ' + esc(run.status) + '</span></div>' +
+    (answer ? '<div class="answer">' + esc(answer) + '</div>' : '') +
+    (error ? '<p class="warn">' + esc(error) + '</p>' : '') +
+    metrics([['Input', format(run.input_tokens)], ['Cached input', format(run.cached_input_tokens)],
+      ['Output', format(run.output_tokens)], ['Total tokens', format(run.total_tokens)]]) +
+    '<p class="note">' + (run.total_tokens == null ? 'Codex did not return token usage for this run.'
+      : 'Reasoning output · ' + format(run.reasoning_output_tokens) + ' tokens. ' +
+        (run.reported_turns < run.turns ? 'Partial usage. Some turns had no counters.' : '')) + '</p>')
+}
+
+$('codexPrompt').oninput = refreshCodexControls
+$('codexPrompt').onkeydown = (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !busy) {
+    e.preventDefault()
+    $('codexRun').click()
+  }
+}
+$('codexExample').onclick = () => {
+  $('codexPrompt').value = 'Explain how EcoAgent chooses between the small and large models. Cite the relevant functions.'
+  $('codexPrompt').focus()
+  refreshCodexControls()
+}
+$('copyCommand').onclick = async () => {
+  await navigator.clipboard.writeText($('codexSample').textContent)
+  toast('Command copied.')
+}
+$('codexRefresh').onclick = loadCodex
+$('codexRun').onclick = async () => {
+  if (busy === 'codex') {
+    codexStatus('Stopping Codex…')
+    await get('stop', {})
+    return
+  }
+  if (busy) return
+  busy = 'codex'
+  refreshControls()
+  $('codexResult').hidden = true
+  $('codexResult').replaceChildren()
+  codexStatus('Codex is working. Token counts arrive when the turn finishes.')
+  try {
+    await stream('codex', { query: $('codexPrompt').value }, (type, data) => {
+      if (type === 'result') {
+        codexStatus('')
+        showCodexResult(data)
+      }
+    })
+  } catch (err) {
+    codexStatus(err.message, true)
+  } finally {
+    busy = ''
+    refreshControls()
+    await loadCodex()
+  }
+}
+
 async function navigate() {
-  const page = ['benchmarks', 'history'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'lab'
+  const page = ['benchmarks', 'history', 'codex'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'lab'
+  clearInterval(codexTimer)
   document.querySelectorAll('main>section').forEach((s) => (s.hidden = s.id !== page))
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('active', a.hash === '#' + page))
   if (page === 'history') await loadHistory()
   if (page === 'benchmarks') await loadReports()
+  if (page === 'codex') {
+    codexTimer = setInterval(() => {
+      if (!document.hidden && busy !== 'codex') loadCodex()
+    }, 5000)
+    await loadCodex()
+  }
   window.scrollTo(0, 0)
 }
 async function connect() {
