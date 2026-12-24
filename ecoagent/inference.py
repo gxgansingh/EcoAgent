@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -294,7 +295,10 @@ class Engine(ExitStack):
             "stream": True,
             "return_tokens": True,
         }
-        if fmt:
+        probabilities = []
+        if fmt == "extract":
+            args["n_probs"] = 1
+        elif fmt:
             args["grammar"] = GRAMMARS[fmt]
         parts = []
         count = 0
@@ -312,6 +316,13 @@ class Engine(ExitStack):
                     if "error" in d:
                         raise RuntimeError("Local generation failed.")
                     parts.append(d.get("content", ""))
+                    if fmt == "extract" and parts[-1]:
+                        for token in d.get("completion_probabilities") or []:
+                            value = token.get("logprob")
+                            if isinstance(value, (int, float)) and math.isfinite(value) and value <= 0:
+                                probabilities.append(value)
+                            else:
+                                probabilities.append(-math.inf)
                     count += len(d.get("tokens") or [])
                     if d.get("stop"):
                         reason = "output" if d.get("stop_type") == "limit" else "eos"
@@ -326,4 +337,8 @@ class Engine(ExitStack):
                         break
         if not reason:
             raise RuntimeError("Local generation ended unexpectedly.")
-        return "".join(parts).strip(), count, reason
+        result = "".join(parts).strip(), count, reason
+        if fmt == "extract":
+            confidence = math.exp(sum(probabilities) / len(probabilities)) if probabilities else 0.0
+            return *result, confidence
+        return result
