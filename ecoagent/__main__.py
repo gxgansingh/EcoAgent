@@ -100,6 +100,29 @@ def main():
     codex.add_argument("--cd", default=os.getcwd(), help="Working directory for Codex")
     codex.add_argument("--write", action="store_true", help="Allow Codex workspace edits for this run")
     codex.add_argument("--json", action="store_true", help="Print the answer and metrics as JSON")
+    modes = codex.add_mutually_exclusive_group()
+    modes.add_argument(
+        "--preview",
+        dest="mode",
+        action="store_const",
+        const="preview",
+        help="Search local code without calling Codex",
+    )
+    modes.add_argument(
+        "--rag",
+        dest="mode",
+        action="store_const",
+        const="rag",
+        help="Supply relevant code excerpts to Codex",
+    )
+    modes.add_argument(
+        "--compare",
+        dest="mode",
+        action="store_const",
+        const="compare",
+        help="Run standard and RAG tasks read-only, using two Codex calls",
+    )
+    codex.set_defaults(mode="standard")
     usage = commands.add_parser("codex-usage", help="Show tracked Codex totals and recent runs")
     usage.add_argument("--csv", action="store_true", help="Export all Codex metrics as CSV")
     serve = commands.add_parser("serve")
