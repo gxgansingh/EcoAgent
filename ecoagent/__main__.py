@@ -123,6 +123,17 @@ def main():
         help="Run standard and RAG tasks read-only, using two Codex calls",
     )
     codex.set_defaults(mode="standard")
+    for option, description in [
+        ("optimize", "Compress the task and retrieved code, reuse eligible read-only answers locally"),
+        ("fresh", "Optimize once without reading or saving answers"),
+        ("compare-optimized", "Measure Standard, RAG and Optimized with three fresh read-only calls"),
+    ]:
+        modes.add_argument(
+            "--" + option, dest="mode", action="store_const", const=option, help=description
+        )
+    commands.add_parser(
+        "codex-cache-clear", help="Clear local Codex answers without deleting usage history"
+    )
     usage = commands.add_parser("codex-usage", help="Show tracked Codex totals and recent runs")
     usage.add_argument("--csv", action="store_true", help="Export all Codex metrics as CSV")
     serve = commands.add_parser("serve")
@@ -149,7 +160,7 @@ def main():
         bench.add_argument("--" + key, action="store_true")
     args = parser.parse_args()
     cmd = args.command
-    if cmd in ("codex", "codex-usage"):
+    if cmd in ("codex", "codex-usage", "codex-cache-clear"):
         from .codex import cli
 
         return cli(args)
