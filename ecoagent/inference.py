@@ -162,11 +162,19 @@ def _stop(p):
 
 
 class Engine(ExitStack):
-    def __init__(self, progress=print):
+    def __init__(self, progress=print, *, embedding_only=False):
         super().__init__()
         self.clients = {}
         progress("Verifying local models")
         binary = executable()
+        if embedding_only:
+            verify(MODELS["embedding"])
+            try:
+                self.clients["embedding"] = self._start(binary, "embedding", "none")
+            except BaseException:
+                self.close()
+                raise
+            return
         for spec in MODELS.values():
             verify(spec)
         device, name = select_device(binary)
