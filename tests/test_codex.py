@@ -192,7 +192,16 @@ class Integration(IsolatedAsyncioTestCase):
             ) as client,
         ):
             url = "/api/codex"
-            for value in [{}, {"query": " "}, {"query": "x", "write": True}, {"query": "x", "cd": "/"}]:
+            for value in [
+                {},
+                {"query": " "},
+                {"query": "x", "write": True},
+                {"query": "x", "cd": "/"},
+                {"query": "x", "mode": "write"},
+                {"query": "x", "mode": "compare", "write": True},
+                {"query": "x", "mode": "preview", "cd": "/"},
+                {"query": "x", "mode": ["rag"]},
+            ]:
                 self.assertEqual((await client.post(url, json=value)).status_code, 400)
             other = await client.post(url, json={"query": "x"}, headers={"Origin": "http://other.test"})
             self.assertEqual(other.status_code, 403)
