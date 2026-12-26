@@ -228,6 +228,12 @@ def create_app(port=4321, runtime_factory=Runtime, history_factory=History, regi
         if name == "stop":
             app.state.cancel.set()
             return {"ok": True}
+        if name == "codex-cache-clear":
+            from .optimization import clear_cache
+
+            if values or state["active"]:
+                raise Invalid("Clear the answer cache while EcoAgent is idle.")
+            return {"cleared": await asyncio.to_thread(clear_cache)}
         if (not state["ready"] and name != "codex") or state["active"]:
             return error(state.get("error", "Inference engine busy. Please wait."), 409)
         if name == "router":
