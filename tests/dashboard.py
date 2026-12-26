@@ -80,6 +80,36 @@ def check(browser, url):
         assert "220 tokens" in page.inner_text("#cliSavings")
         page.select_option("#cliPair", value="all")
         assert "1 completed pair" in page.inner_text("#cliSavings")
+        page.check("#cliTriple")
+        page.fill(
+            "#codexPrompt", "Explain how affordable_pair in routing.py checks the combined budget."
+        )
+        page.click("#codexRun")
+        page.wait_for_selector("#optSavings .cli-delta")
+        assert calls.call_count == 5
+        assert "330 tokens" in page.inner_text("#optSavings")
+        assert "1 completed pair" in page.inner_text("#cliSavings")
+        page.click(".cli-options label:nth-child(3)")
+        page.click("#codexRun")
+        page.wait_for_selector("#codexResult .cli-tag")
+        assert "0 new tokens" in page.inner_text("#codexResult")
+        page.wait_for_selector("#codexPreview:enabled")
+        page.fill(
+            "#codexPrompt", "Describe how affordable_pair in routing.py checks the combined budget."
+        )
+        page.click("#codexRun")
+        page.wait_for_selector("#cacheSummary:has-text('1 semantic')")
+        assert calls.call_count == 5
+        assert "private answer" in page.inner_text("#codexResult")
+        responsive()
+        page.once("dialog", lambda dialog: dialog.accept())
+        page.click("#clearAnswers")
+        page.wait_for_selector("#toast:has-text('Cleared 1')")
+        page.uncheck("#cliCache")
+        page.click("#codexRun")
+        page.wait_for_selector("#codexResult:has-text('bypass')")
+        assert calls.call_count == 6
+        page.wait_for_selector("#codexPreview:enabled")
         page.click(".cli-options label:first-child")
         page.reload()
         page.wait_for_selector("#cliSavings .cli-delta")
