@@ -114,7 +114,10 @@ class Integration(IsolatedAsyncioTestCase):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.enterContext(patch.dict(os.environ, ECO_CODEX_DB=str(self.root / "codex.sqlite")))
+        # Restoring the native Windows environment can drop empty Git config variables.
+        self.enterContext(
+            patch("os.environ", os.environ | {"ECO_CODEX_DB": str(self.root / "codex.sqlite")})
+        )
         self.binary = self.enterContext(patch("ecoagent.codex.executable", return_value="codex.exe"))
         self.execute = self.enterContext(patch("ecoagent.codex._execute", side_effect=fake_exec))
 
