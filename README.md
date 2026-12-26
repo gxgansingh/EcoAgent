@@ -2,24 +2,36 @@
 
 EcoAgent runs local Qwen models under token, energy, carbon and latency budgets. The Python backend serves the inference lab, benchmarks, run history and an optional Codex CLI dashboard on [127.0.0.1:4321](http://127.0.0.1:4321). The lab and benchmarks work offline after setup. Codex uses the provider and sign-in configured in your installed CLI.
 
-## Track Codex token usage
+## Codex CLI and code retrieval
 
 Open [Codex CLI](http://127.0.0.1:4321/#codex) after starting the dashboard, or run a tracked task from PowerShell in the EcoAgent folder. Terminal tracking works with the dashboard closed. You can use the two interfaces independently.
 
 ```powershell
 .\ecoagent.cmd codex "Explain how the router chooses a model"
+.\ecoagent.cmd codex --preview "Explain affordable_pair in routing.py"
+.\ecoagent.cmd codex --rag "Explain affordable_pair in routing.py"
+.\ecoagent.cmd codex --compare "Explain affordable_pair in routing.py"
 .\ecoagent.cmd codex --cd "D:\Projects\EcoAgent" --json "Summarize the current Git diff"
 .\ecoagent.cmd codex-usage
 .\ecoagent.cmd codex-usage --csv | Set-Content -Encoding utf8 .\codex-usage.csv
 ```
 
-- **Installation** — The Windows launcher uses the project's virtual environment and the installed `codex.exe` on PATH. Check `codex --version` and `codex login status` in the same terminal. If needed, run `codex login` and restart EcoAgent. The equivalent Python entry point is `python -m ecoagent codex`. No separate API key is stored in EcoAgent.
+| Dashboard action | CLI option | What happens |
+| --- | --- | --- |
+| Standard | Default | Codex receives the original task and explores the workspace as usual. |
+| Preview context | `--preview` | Local search shows the selected files, symbols, line ranges and text. It makes no Codex request. |
+| Code RAG | `--rag` | One Codex run receives the task with a compact set of matching excerpts. Codex can inspect more code if needed. |
+| Compare | `--compare` | Two fresh read-only runs use the same task and working directory. Both count toward account usage. |
+
+Start with Preview, then choose Code RAG for everyday questions. Compare measures a specific task. The **Token savings** panel shows the latest 100 complete pairs individually and a weighted total across all complete pairs. The [measured comparison and indexing guide](docs/CODEX-RAG.md) covers the three initial tests, retrieval limits and privacy. A fresh installation starts with empty usage history.
+
+- **Installation** — The Windows launcher uses the project's virtual environment and the installed `codex.exe` on PATH. Check `codex --version` and `codex login status` in the same terminal. If needed, run `codex login` and restart EcoAgent. The equivalent Python entry point is `python -m ecoagent codex`. No separate API key is stored in EcoAgent. Code search needs Git on PATH and a trusted Git working tree. For a ZIP extraction, use a trusted checkout or initialize the extracted folder as a repository with `git init` after reviewing its contents.
 - **Permissions** — Dashboard tasks use the EcoAgent project and Codex's read-only sandbox. Terminal tasks use your current directory unless you supply `--cd`. To allow edits for a specific terminal task, use `.\ecoagent.cmd codex --write "Add a regression test for the router"`. This requests Codex's workspace-write mode. Keep credentials and private files outside the task context. The provider may receive your prompt, source code and tool results.
-- **Input and output** — Use a quoted prompt or pipe text to `.\ecoagent.cmd codex -`. The limit is 24,000 characters. By default the answer goes to standard output and the counters go to standard error. Use `--json` for a single object containing `run`, `answer` and `error`. Use **Stop Codex** or Ctrl+C to cancel. A ten-minute timeout applies.
+- **Input and output** — Use a quoted prompt or pipe text to `.\ecoagent.cmd codex -`. The limit is 24,000 characters. By default the answer goes to standard output and the counters go to standard error. Use `--json` for structured output. A completed comparison adds `baseline`, `context` and `comparison` to the RAG result. Preview returns only `context`. These objects can contain code and responses. Use **Stop Codex** or Ctrl+C to cancel. Each Codex invocation has a ten-minute timeout.
 - **Accounting** — Each invocation starts a fresh [non-interactive Codex session](https://learn.chatgpt.com/docs/non-interactive-mode) using `codex exec --json --ephemeral`. EcoAgent adds the input and output counters from each completed turn. Cached input is part of input. Reasoning output is part of output. Missing counters stay blank. Partial results include only reported turns. A failed or cancelled task can consume resources before Codex reports usage.
 - **History** — The tab refreshes every five seconds while visible and shows the most recent 100 runs. Totals and CSV exports include all tracked runs. Metrics live in `storage/codex.sqlite`. Set `ECO_CODEX_DB` to the same absolute file path for both processes to use a different location. EcoAgent excludes prompts, answers, raw events and working paths from this database.
 
-Only calls launched through EcoAgent are tracked. Existing Codex sessions and direct `codex` commands stay separate. The dashboard measures usage without estimating subscription costs, cloud energy or token savings. The lab's local routing, cache, resource limits and training data remain separate.
+Only calls launched through EcoAgent are tracked. Existing Codex sessions and direct `codex` commands stay separate. Token counts do not measure charges or cloud energy. The lab's local routing, cache, resource limits and training data remain separate.
 
 ## Python benchmark results
 
@@ -102,7 +114,7 @@ The optional live dashboard test uses installed Chrome and a temporary database.
 | Component | Files |
 |---|---|
 | FastAPI and SQLite | [API](ecoagent/api.py), [history and cache](ecoagent/lab.py) |
-| Codex CLI | [Windows command](ecoagent.cmd), [event parsing and usage storage](ecoagent/codex.py), [offline tests](tests/test_codex.py) |
+| Codex CLI | [Windows command](ecoagent.cmd), [event parsing and usage storage](ecoagent/codex.py), [code indexing](ecoagent/codebase.py), [accounting tests](tests/test_codex.py), [retrieval tests](tests/test_codebase.py) |
 | Inference | [llama.cpp adapter](ecoagent/inference.py), [model pins](config/models.json), [runtime checksums](config/runtime.json) |
 | Search and routing | [FAISS and BM25](ecoagent/retrieval.py), [router](ecoagent/routing.py), [verifier](ecoagent/agent.py) |
 | Arithmetic | [Bounded expression parser and exact number formatting](ecoagent/arithmetic.py) |
