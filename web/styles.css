@@ -1403,8 +1403,63 @@ progress {
 .cli-options label, .cli-actions .primary {
   flex: 1;
 }
-.cli-options label:last-child {
-  flex: 1.25;
+.cli-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.cli-check input {
+  accent-color: var(--green);
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.cli-cache {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+#cacheSummary {
+  margin: 8px 0 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+#cacheSummary b {
+  color: var(--green);
+}
+#cacheSummary .cli-tag {
+  margin-left: 8px;
+  text-transform: none;
+}
+.opt-breakdown small {
+  font-size: 12px;
+  font-weight: 700;
+}
+#codexOptimization .between {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@media (max-width: 740px) {
+  .cli-cache {
+    align-items: start;
+    flex-direction: column;
+  }
+  #codexOptimization {
+    padding: 18px;
+  }
+}
+@media (max-width: 450px) {
+  .cli-options {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
 }
 .cli-options input {
   position: absolute;
@@ -1456,7 +1511,7 @@ progress {
   overflow: auto;
   font: 13px/1.6 var(--mono);
 }
-#cliPair {
+#cliPair, #optPair {
   max-width: 100%;
   font-weight: 650;
   font-size: 13px;
