@@ -129,7 +129,7 @@
         <div class="pagehead">
           <div>
             <h1>Codex CLI</h1>
-            <p>Search your codebase and compare the tokens Codex uses with and without retrieval.</p>
+            <p>Compare token usage with code retrieval, prompt compression and local answer reuse.</p>
           </div>
           <a class="secondary" href="/api/codex.csv" download="EcoAgent-codex.csv"
             ><i data-i="download"></i>Export CSV</a>
@@ -143,8 +143,15 @@
             <div class="cli-options" role="radiogroup" aria-label="Codex mode">
               <label><input type="radio" name="cliMode" value="standard" checked><span>Standard</span></label>
               <label><input type="radio" name="cliMode" value="rag"><span>Code RAG</span></label>
-              <label><input type="radio" name="cliMode" value="compare"><span>Compare · 2 runs</span></label>
+              <label><input type="radio" name="cliMode" value="optimize"><span>Optimized</span></label>
+              <label><input type="radio" name="cliMode" value="compare"><span>Compare</span></label>
             </div>
+            <label class="cli-check" id="cliThird" hidden>
+              <input type="checkbox" id="cliTriple"> Include Optimized · 3 fresh calls
+            </label>
+            <label class="cli-check" id="cliReuse" hidden>
+              <input type="checkbox" id="cliCache" checked> Reuse eligible local answers for 24 hours
+            </label>
             <div class="entry">
               <textarea id="codexPrompt" maxlength="24000" aria-label="Codex task"
                 placeholder="Ask Codex about the EcoAgent workspace…"></textarea>
@@ -154,7 +161,7 @@
               </div>
             </div>
             <p class="note" id="codexDisclosure"><strong id="cliHint"></strong>
-              Prompts and code may reach your CLI provider. Each run counts toward account usage.</p>
+              Prompts and code may reach your CLI provider. Each provider call counts toward usage.</p>
             <div class="cli-actions">
               <button id="codexPreview" class="secondary" title="Review matching excerpts locally without running Codex" disabled>
                 <i data-i="database"></i>Preview context
@@ -177,9 +184,24 @@
         <p id="codexStatus" role="status" hidden></p>
         <article id="codexContext" class="spaced" hidden></article>
         <article id="codexResult" class="spaced" hidden></article>
+        <article id="codexOptimization" class="spaced">
+          <div class="between">
+            <h2><i data-i="zap"></i>Optimization results</h2>
+            <select id="optPair" aria-label="Choose a three-run comparison" hidden></select>
+          </div>
+          <div id="optSavings"></div>
+          <div class="cli-cache">
+            <div>
+              <h2><i data-i="database"></i>Local answer cache</h2>
+              <div id="cacheSummary"></div>
+              <p class="note">A local hit uses no new Codex tokens. Provider-cached input still counts as input.</p>
+            </div>
+            <button class="secondary" id="clearAnswers">Clear saved answers</button>
+          </div>
+        </article>
         <article id="codexSavings" class="spaced">
           <div class="between">
-            <h2><i data-i="shrink"></i>Token savings</h2>
+            <h2><i data-i="shrink"></i>Token savings · Standard vs Code RAG</h2>
             <select id="cliPair" aria-label="Choose a comparison" hidden></select>
           </div>
           <div id="cliSavings"></div>
@@ -191,7 +213,7 @@
           </div>
           <div id="codexRows"></div>
           <p class="note">Latest 100 runs. A dash means Codex did not report that count.
-            EcoAgent stores metrics only. Responses disappear on reload.</p>
+            History stores metrics only. Optimized mode can save eligible answers separately for 24 hours.</p>
         </article>
         <article class="spaced cli-terminal">
           <div>
