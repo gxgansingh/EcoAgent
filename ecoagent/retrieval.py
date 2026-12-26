@@ -92,9 +92,10 @@ def corpus(directory=ROOT / "knowledge"):
     return docs
 
 
-def rank(query, docs):
+def rank(query, docs, bags=None):
     terms = set(words(query))
-    bags = [Counter(words(d.get("title", "") + " " + d["text"])) for d in docs]
+    if bags is None:
+        bags = [Counter(words(d.get("title", "") + " " + d["text"])) for d in docs]
     avg = sum(b.total() for b in bags) / max(1, len(bags)) or 1
     idfs = {t: math.log((len(bags) + 1) / (sum(t in b for b in bags) + 0.5)) for t in terms}
     ranked = []
@@ -169,11 +170,7 @@ class Index:
             self.vectors = faiss.IndexFlatIP(vectors.shape[1])
             self.vectors.add(vectors)
 
-    def search(self, query):
-        if not self.docs or not words(query):
-            return []
-        ranked = rank(query, self.docs)
-        best = ranked[0]["score"]
+    def similarities(self, query):
         semantic = {}
         if self.vectors is not None:
             v = np.array(
@@ -183,6 +180,14 @@ class Index:
             faiss.normalize_L2(v)
             dist, order = self.vectors.search(v, len(self.docs))
             semantic = {self.docs[i]["id"]: float(s) for i, s in zip(order[0], dist[0])}
+        return semantic
+
+    def search(self, query):
+        if not self.docs or not words(query):
+            return []
+        ranked = rank(query, self.docs)
+        best = ranked[0]["score"]
+        semantic = self.similarities(query)
         matches = []
         for d in ranked:
             similarity = semantic.get(d["id"], 0)
