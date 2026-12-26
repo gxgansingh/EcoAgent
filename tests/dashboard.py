@@ -6,11 +6,13 @@ import threading
 import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import uvicorn
 from playwright.sync_api import sync_playwright
 
 from ecoagent.api import create_app
+from tests.test_codex import fake_exec
 
 
 def check(browser, url):
@@ -57,6 +59,32 @@ def check(browser, url):
     page.click("#codexExample")
     assert "EcoAgent" in page.input_value("#codexPrompt")
     assert page.request.get(url + "/api/codex.csv").text().startswith("id,timestamp,source")
+    assert page.is_checked('input[name="cliMode"][value="standard"]')
+    page.click("#codexPreview")
+    page.wait_for_selector("#codexContext details", timeout=30000)
+    assert "affordable_pair" in page.inner_text("#codexContext")
+    assert not page.request.get(url + "/api/codex").json()["rows"]
+    page.wait_for_selector("#codexPreview:enabled")
+    page.click(".cli-options label:last-child")
+    with (
+        patch("ecoagent.codex.executable", return_value="codex.exe"),
+        patch("ecoagent.codex._execute", side_effect=fake_exec) as calls,
+    ):
+        page.click("#codexRefresh")
+        page.wait_for_selector("#codexRun:enabled")
+        page.click("#codexRun")
+        page.wait_for_selector("#codexResult details")
+        page.wait_for_selector("#cliSavings .cli-delta")
+        assert calls.call_count == 2
+        assert "110 → 110" in page.inner_text("#codexResult")
+        assert "220 tokens" in page.inner_text("#cliSavings")
+        page.select_option("#cliPair", value="all")
+        assert "1 completed pair" in page.inner_text("#cliSavings")
+        page.click(".cli-options label:first-child")
+        page.reload()
+        page.wait_for_selector("#cliSavings .cli-delta")
+        assert not page.is_visible("#codexResult")
+        assert not page.is_visible("#codexContext")
     if os.getenv("ECO_TEST_CODEX") == "1":
         page.fill("#codexPrompt", "Respond exactly ECOAGENT_OK. Do not use tools or access files.")
         page.click("#codexRun")
@@ -232,6 +260,7 @@ if __name__ == "__main__":
             ECO_LAB_DB=":memory:",
             ECO_ROUTER_FILE=str(Path(tmp) / "router.json"),
             ECO_CODEX_DB=str(Path(tmp) / "codex.sqlite"),
+            ECO_CODE_INDEX=str(Path(tmp) / "code-index"),
         )
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
