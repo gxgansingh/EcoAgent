@@ -31,10 +31,14 @@ FIELDS = (
     "total_tokens",
 )
 TIMEOUT = 600
-MODES = ("standard", "preview", "rag", "compare")
+MODES = ("standard", "preview", "rag", "compare", "optimize", "fresh", "compare-optimized")
 CONTEXT_FIELDS = ("mode", "pair_id", "excerpts", "context_chars", "paired")
-RUN_QUERY = """SELECT r.*, c.mode,c.pair_id,c.excerpts,c.context_chars,c.paired
-    FROM codex_runs r LEFT JOIN codex_context c ON c.run_id=r.id"""
+RUN_QUERY = """SELECT r.*, c.mode,c.pair_id,c.excerpts,c.context_chars,c.paired,
+    o.original_chars, o.sent_chars, o.cache_status,
+    CASE WHEN c.paired=1 THEN (SELECT count(*) FROM codex_context s WHERE s.pair_id=c.pair_id) END AS comparison_size
+    FROM codex_runs r LEFT JOIN codex_context c ON c.run_id=r.id
+    LEFT JOIN codex_optimization o ON o.run_id=r.id"""
+OPT_FIELDS = ("original_chars", "sent_chars", "cache_status", "comparison_size")
 
 
 def executable():
@@ -69,6 +73,7 @@ class Events:
         self.answer = ""
         self.failed = False
         self.problem = None
+        self.used_tools = False
 
     def diagnostic(self, message):
         # Raw CLI errors can contain local paths, request text and credentials.
@@ -92,10 +97,13 @@ class Events:
         if not isinstance(event, dict):
             return
         kind = event.get("type")
-        if kind == "item.completed":
+        if kind in ("item.started", "item.completed"):
             item = event.get("item")
+            if isinstance(item, dict) and item.get("type") not in ("reasoning", "agent_message"):
+                self.used_tools = True
             if (
-                isinstance(item, dict)
+                kind == "item.completed"
+                and isinstance(item, dict)
                 and item.get("type") == "agent_message"
                 and isinstance(item.get("text"), str)
             ):
@@ -145,6 +153,12 @@ def _database():
             UNIQUE(pair_id, mode)
         )"""
     )
+    db.execute("""CREATE TABLE IF NOT EXISTS codex_optimization (
+        run_id TEXT PRIMARY KEY REFERENCES codex_runs(id),
+        original_chars INTEGER, sent_chars INTEGER, cache_status TEXT)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS codex_cache_hits (
+        id TEXT PRIMARY KEY, timestamp TEXT NOT NULL, source TEXT NOT NULL,
+        run_id TEXT REFERENCES codex_runs(id), kind TEXT NOT NULL, similarity REAL)""")
     return db
 
 
@@ -158,6 +172,11 @@ def record(row):
             db.execute(
                 "INSERT INTO codex_context (run_id, mode, pair_id, excerpts, context_chars) VALUES (?,?,?,?,?)",
                 (row["id"], row["mode"], row["pair_id"], row["excerpts"], row["context_chars"]),
+            )
+        if row.get("mode") == "optimized":
+            db.execute(
+                "INSERT INTO codex_optimization VALUES(?,?,?,?)",
+                (row["id"], row["original_chars"], row["sent_chars"], row["cache_status"]),
             )
 
 
@@ -174,7 +193,8 @@ def savings(before, after):
 def comparisons(db):
     pairs = """FROM codex_context a JOIN codex_context b ON a.pair_id=b.pair_id
                JOIN codex_runs x ON x.id=a.run_id JOIN codex_runs y ON y.id=b.run_id
-               WHERE a.mode='standard' AND b.mode='rag' AND a.paired=1 AND b.paired=1"""
+               WHERE a.mode='standard' AND b.mode='rag' AND a.paired=1 AND b.paired=1
+               AND NOT EXISTS (SELECT 1 FROM codex_context z WHERE z.pair_id=a.pair_id AND z.mode='optimized')"""
 
     def measures(row):
         return dict(
@@ -216,6 +236,81 @@ def comparisons(db):
     }
 
 
+def optimizations(db):
+    triples = """FROM codex_context a JOIN codex_context b ON a.pair_id=b.pair_id
+        JOIN codex_context c ON a.pair_id=c.pair_id
+        JOIN codex_runs x ON x.id=a.run_id JOIN codex_runs y ON y.id=b.run_id
+        JOIN codex_runs z ON z.id=c.run_id JOIN codex_optimization o ON o.run_id=z.id
+        WHERE a.mode='standard' AND b.mode='rag' AND c.mode='optimized'
+        AND a.paired=1 AND b.paired=1 AND c.paired=1"""
+    fields = {
+        "standard": "x.total_tokens",
+        "rag": "y.total_tokens",
+        "optimized": "z.total_tokens",
+        "rag_input": "y.input_tokens",
+        "optimized_input": "z.input_tokens",
+        "original_chars": "o.original_chars",
+        "sent_chars": "o.sent_chars",
+    }
+
+    def stats(row):
+        values = dict(row)
+        values["overall"] = savings(values["standard"], values["optimized"])
+        values["compression"] = savings(values["rag"], values["optimized"])
+        return values
+
+    columns = ", ".join(f"{expr} AS {name}" for name, expr in fields.items())
+    totals = ", ".join(f"sum({expr}) AS {name}" for name, expr in fields.items())
+    aggregate = db.execute(f"SELECT count(*) AS n,{totals} " + triples).fetchone()
+    recent = [
+        stats(row)
+        for row in db.execute(
+            f"SELECT a.pair_id, x.timestamp, x.source, {columns} "
+            + triples
+            + " ORDER BY z.rowid DESC LIMIT 100"
+        )
+    ]
+    hits = dict(
+        db.execute("""SELECT count(*) AS hits, count(CASE WHEN h.kind='semantic' THEN 1 END) AS semantic,
+        count(CASE WHEN h.kind='exact' THEN 1 END) AS exact, sum(r.total_tokens) AS reference_tokens
+        FROM codex_cache_hits h JOIN codex_runs r ON r.id=h.run_id""").fetchone()
+    )
+    return {
+        "count": aggregate["n"],
+        "totals": stats(aggregate) if aggregate["n"] else None,
+        "recent": recent,
+        "cache": hits,
+    }
+
+
+def cache_result(hit, source, context, compression):
+    with closing(_database()) as db, db:
+        ref = db.execute(
+            """SELECT r.total_tokens FROM codex_runs r JOIN codex_optimization o ON r.id=o.run_id
+            WHERE r.id=? AND r.status='completed' AND r.turns=r.reported_turns AND r.sandbox='read-only'""",
+            (hit["run_id"],),
+        ).fetchone()
+        if ref is None:
+            return None
+        db.execute(
+            "INSERT INTO codex_cache_hits VALUES (?,?,?,?,?,?)",
+            (str(uuid.uuid4()), now(), source, hit["run_id"], hit["kind"], hit["similarity"]),
+        )
+    return {
+        "answer": hit["answer"],
+        "error": None,
+        "context": context,
+        "compression": compression,
+        "cache": {
+            "kind": hit["kind"],
+            "similarity": hit["similarity"],
+            "reference_tokens": ref[0],
+            "run_id": hit["run_id"],
+            "provider_tokens": 0,
+        },
+    }
+
+
 def usage_report():
     with closing(_database()) as db:
         db.execute("BEGIN")
@@ -237,13 +332,20 @@ def usage_report():
             for row in db.execute(RUN_QUERY + " ORDER BY r.rowid DESC LIMIT 100")
         ]
         paired = comparisons(db)
-    return {"installed": bool(executable()), "totals": totals, "rows": rows, "comparisons": paired}
+        optimized = optimizations(db)
+    return {
+        "installed": bool(executable()),
+        "totals": totals,
+        "rows": rows,
+        "comparisons": paired,
+        "optimization": optimized,
+    }
 
 
 def usage_csv():
     stream = io.StringIO(newline="")
     writer = csv.writer(stream)
-    writer.writerow(FIELDS + CONTEXT_FIELDS)
+    writer.writerow(FIELDS + CONTEXT_FIELDS + OPT_FIELDS)
     with closing(_database()) as db:
         writer.writerows(db.execute(RUN_QUERY + " ORDER BY r.rowid DESC"))
     return stream.getvalue()
@@ -346,6 +448,8 @@ def _single(prompt, *, directory, source, write, cancel, timeout, metadata=None)
             "Could not start Codex. Check file permissions and your CLI installation."
         ) from exc
     row.update(status=status, duration_ms=round((time.monotonic() - started) * 1000), **events.usage())
+    if row.get("mode") == "optimized" and events.used_tools:
+        row["cache_status"] = "tools"
     problem = {
         "cancelled": "Codex stopped.",
         "timeout": "Codex reached the time limit.",
@@ -383,8 +487,8 @@ def run_codex(
     encoder=None,
 ):
     prompt = validate_prompt(prompt)
-    if mode not in MODES or (write and mode in ("preview", "compare")):
-        raise Invalid("Choose a valid mode. Preview and Compare require read-only access.")
+    if mode not in MODES or (write and mode in ("preview", "compare", "compare-optimized")):
+        raise Invalid("Preview and comparisons require a supported read-only mode.")
     cancel = cancel or threading.Event()
     options = {
         "directory": directory,
@@ -396,17 +500,23 @@ def run_codex(
     if mode == "standard":
         return _single(prompt, **options)
 
+    from . import optimization as opt
     from .codebase import augment, retrieve, snapshot
 
     progress("Searching the local code index…")
     context, digest, evidence = retrieve(prompt, directory, cancel, encoder)
+    optimized = mode in ("optimize", "fresh", "compare-optimized")
+    comparing = mode in ("compare", "compare-optimized")
+    if optimized or mode == "preview":
+        compact, compression = opt.prepare(prompt, context, evidence)
     if mode == "preview":
-        return {"context": context}
-    if not evidence:
+        return {"context": context, "compression": compression}
+    if not evidence and mode not in ("optimize", "fresh"):
         raise Invalid(
             "No relevant code found. Name a file or symbol, or use Standard. Codex was not called."
         )
-    pair_id = str(uuid.uuid4()) if mode == "compare" else None
+
+    pair_id = str(uuid.uuid4()) if comparing else None
     metadata = {
         "mode": "rag",
         "pair_id": pair_id,
@@ -418,47 +528,101 @@ def run_codex(
         progress("Running Codex with retrieved code…")
         return _single(augment(prompt, evidence), **options, metadata=metadata) | {"context": context}
 
-    progress("1 of 2 · Running the original task in Codex…")
-    baseline = _single(
-        prompt, **options, metadata=metadata | {"mode": "standard", "excerpts": 0, "context_chars": 0}
+    can_cache = (
+        optimized
+        and not write
+        and mode != "fresh"
+        and opt.eligible(prompt, compression["task"], evidence)
     )
-    if not _measured(baseline) or cancel.is_set():
-        return baseline | {
-            "context": context,
-            "error": baseline["error"]
-            or (
-                "Comparison stopped."
-                if cancel.is_set()
-                else "Incomplete standard usage. RAG was skipped."
-            ),
-        }
-    if snapshot(directory, cancel) != digest:
-        return baseline | {"error": "Indexed files changed during the standard run. RAG was skipped."}
-    progress("2 of 2 · Running the same task with retrieved code…")
-    result = _single(augment(prompt, evidence), **options, metadata=metadata) | {
-        "context": context,
-        "baseline": baseline,
-    }
-    if not _measured(result) or cancel.is_set():
-        result["error"] = result["error"] or (
-            "Comparison stopped." if cancel.is_set() else "Incomplete RAG usage. Savings unavailable."
+    if can_cache:
+        key = opt.scope(directory, digest, evidence, executable())
+        if not comparing:
+            progress("Checking local answers for this source revision…")
+            try:
+                hit = opt.lookup(key, prompt, compression["task"], encoder, cancel)
+                if hit:
+                    if snapshot(directory, cancel) != digest:
+                        raise Invalid("Indexed files changed during cache lookup. Retry the task.")
+                    cached = cache_result(hit, source, context, compression)
+                    if cached:
+                        return cached
+            except (OSError, sqlite3.Error, json.JSONDecodeError):
+                can_cache = False
+
+    steps = []
+    if comparing:
+        steps.extend([("standard", prompt), ("rag", augment(prompt, evidence))])
+    if optimized:
+        steps.append(("optimized", compact))
+
+    previous = {}
+    for number, (variant, text) in enumerate(steps, 1):
+        meta = metadata | {"mode": variant}
+        if variant == "standard":
+            meta.update(excerpts=0, context_chars=0)
+        elif variant == "optimized":
+            if compression["supplied_only"]:
+                meta.update(excerpts=0, context_chars=0)
+            meta.update(
+                original_chars=compression["original_chars"],
+                sent_chars=compression["sent_chars"],
+                cache_status="miss" if can_cache else "bypass",
+            )
+        progress(
+            f"{number} of {len(steps)} · Running {variant.upper() if variant == 'rag' else variant.title()}…"
         )
-    elif snapshot(directory, cancel) != digest:
-        result["error"] = "Indexed files changed during the RAG run. Savings unavailable."
-    else:
+        result = _single(text, **options, metadata=meta) | previous | {"context": context}
+        if variant == "optimized":
+            result["compression"] = compression
+        if not _measured(result) or cancel.is_set():
+            if comparing and not result["error"]:
+                result["error"] = (
+                    "Comparison stopped." if cancel.is_set() else "Incomplete usage. Comparison stopped."
+                )
+            return result
+        if (comparing or can_cache) and snapshot(directory, cancel) != digest:
+            result["error"] = "Indexed files changed during the run. Comparison and caching skipped."
+            return result
+        if variant == "optimized" and can_cache and result["run"]["cache_status"] == "miss":
+            try:
+                status = opt.remember(key, prompt, compression["task"], result, encoder, cancel)
+                with closing(_database()) as db, db:
+                    db.execute(
+                        "UPDATE codex_optimization SET cache_status=? WHERE run_id=?",
+                        (status, result["run"]["id"]),
+                    )
+                result["run"]["cache_status"] = status
+            except (OSError, sqlite3.Error):
+                result["run"]["cache_status"] = "unavailable"
+        if number < len(steps):
+            previous["baseline" if variant == "standard" else "rag"] = {
+                k: result[k] for k in ("run", "answer", "error")
+            }
+
+    if comparing:
         try:
             with closing(_database()) as db, db:
-                db.execute("UPDATE codex_context SET paired=1 WHERE pair_id=?", (pair_id,))
-            result["run"]["paired"] = baseline["run"]["paired"] = 1
-            result["comparison"] = savings(
-                baseline["run"]["total_tokens"], result["run"]["total_tokens"]
-            )
+                updated = db.execute("UPDATE codex_context SET paired=1 WHERE pair_id=?", (pair_id,))
+                if updated.rowcount != len(steps):
+                    raise sqlite3.IntegrityError("Incomplete comparison")
+            for item in [*previous.values(), result]:
+                item["run"]["paired"] = 1
+                item["run"]["comparison_size"] = len(steps)
+            total = result["run"]["total_tokens"]
+            result["comparison"] = savings(previous["baseline"]["run"]["total_tokens"], total)
+            if optimized:
+                result["incremental"] = savings(previous["rag"]["run"]["total_tokens"], total)
         except (OSError, sqlite3.Error):
             result["error"] = "Could not save the comparison. Check EcoAgent storage."
     return result
 
 
 def cli(args):
+    if args.command == "codex-cache-clear":
+        from .optimization import clear_cache
+
+        print(encode({"cleared": clear_cache()}))
+        return
     if args.command == "codex-usage":
         if args.csv:
             # The terminal text stream applies the platform's newline conversion.
@@ -482,6 +646,20 @@ def cli(args):
     if args.json:
         print(encode(result))
     else:
+        if compression := result.get("compression"):
+            print(
+                f"Request · {compression['original_chars']:,} → {compression['sent_chars']:,} characters",
+                file=sys.stderr,
+            )
+            if args.mode == "preview":
+                print("Optimized task\n" + compression["task"], file=sys.stderr)
+        if hit := result.get("cache"):
+            print(result["answer"])
+            print(
+                f"Local {hit['kind']} hit · 0 new Codex tokens · source run {hit['reference_tokens']:,} tokens",
+                file=sys.stderr,
+            )
+            return
         if context := result.get("context"):
             print(
                 f"{context['method']} · {context['files']} files · {context['chunks']} chunks · "
@@ -499,6 +677,11 @@ def cli(args):
         if baseline := result.get("baseline"):
             print("Standard\n" + baseline["answer"] + "\n\nCode RAG")
             print(f"Standard · {baseline['run']['total_tokens']} tokens", file=sys.stderr)
+        if rag := result.get("rag"):
+            print(rag["answer"] + "\n\nOptimized")
+            print(f"Code RAG · {rag['run']['total_tokens']} tokens", file=sys.stderr)
+        if row.get("cache_status"):
+            print("Local cache · " + row["cache_status"], file=sys.stderr)
         if result["answer"]:
             print(result["answer"])
         if result["error"]:
@@ -521,5 +704,7 @@ def cli(args):
                 f"{pair['before']:,} → {pair['after']:,} · {abs(pair['saved']):,} {label} tokens{rate}",
                 file=sys.stderr,
             )
+        if change := result.get("incremental"):
+            print(f"RAG minus Optimized · {change['saved']:+,} tokens", file=sys.stderr)
     if result.get("error"):
         raise SystemExit(130 if row["status"] == "cancelled" else 1)
