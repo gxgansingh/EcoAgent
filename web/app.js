@@ -1350,16 +1350,92 @@ async function loadHistory() {
 }
 let codexInstalled = false
 let codexTimer, codexRefreshId = 0
+let comparisonData
+const cliModes = [...document.querySelectorAll('input[name="cliMode"]')]
+const cliMode = () => cliModes.find((item) => item.checked).value
+const cliHints = {
+  standard: 'Codex explores the workspace on its own.',
+  rag: 'Attach the most relevant code excerpts to one task.',
+  compare: 'Run Standard first, then Code RAG on the same task.'
+}
 
 function refreshCodexControls() {
   const running = busy === 'codex'
   const prompt = $('codexPrompt')
   prompt.disabled = running
+  cliModes.forEach((input) => { input.disabled = running })
+  $('cliHint').textContent = cliHints[cliMode()]
+  $('codexPreview').disabled = !!busy || !prompt.value.trim()
   $('codexExample').disabled = running
   $('codexCount').textContent = format(prompt.value.length) + ' / 24,000'
   $('codexRun').disabled = !running && (!!busy || !codexInstalled || !prompt.value.trim())
   $('codexRun').classList.toggle('stop', running)
-  html('codexRun', running ? icon('square') + 'Stop Codex' : icon('play') + 'Run Codex <kbd>Ctrl ↵</kbd>')
+  const label = {standard: 'Run Codex', rag: 'Run with RAG', compare: 'Compare runs'}[cliMode()]
+  html('codexRun', running ? icon('square') + 'Stop Codex' : icon('play') + label + ' <kbd>Ctrl ↵</kbd>')
+}
+
+function showSavings() {
+  const pair = comparisonData.recent.find((p) => p.pair_id === $('cliPair').value)
+  const data = pair || comparisonData.totals
+  if (!data) {
+    html('cliSavings', '<p class="cli-empty">Choose Compare to measure the same task twice. Only complete pairs count toward savings.</p>')
+    return
+  }
+  const { before, after, fraction, saved } = data
+  const peak = Math.max(before, after, 1)
+  const bar = (name, value, key) =>
+    '<div class="cli-bar"><span>' + name + '</span><div><b class="' + key + '" style="width:' +
+    (100 * value / peak) + '%"></b></div><strong>' + format(value) + '</strong></div>'
+  const subtitle = pair ? format(pair.excerpts) + ' excerpts · ' + format(pair.context_chars) + ' characters'
+    : format(comparisonData.count) + (comparisonData.count === 1 ? ' completed pair' : ' completed pairs')
+  const head = saved > 0 ? 'fewer tokens' : saved < 0 ? 'more tokens' : 'change'
+  const delta = (value) => value == null ? '—' : (value > 0 ? '+' : '') + format(value)
+  const breakdown = [
+    ['Input', (r) => r.input], ['Cached input', (r) => r.cached],
+    ['Uncached input', (r) => r.cached == null ? null : r.input - r.cached],
+    ['Output', (r) => r.output]
+  ].map(([title, get]) => {
+    const x = get(data.standard), y = get(data.rag)
+    return '<div><span>' + title + '</span><b>' + format(x) + ' → ' + format(y) +
+      '</b><small>' + delta(x == null || y == null ? null : y - x) + '</small></div>'
+  }).join('')
+  html('cliSavings', '<div class="cli-compare"><div class="cli-delta' + (saved < 0 ? ' increase' : '') +
+    '"><div><strong>' + (fraction == null ? '—' : percent(Math.abs(fraction))) +
+    '</strong> ' + head + '</div><b>' + format(Math.abs(saved)) +
+    (saved < 0 ? ' additional tokens' : ' tokens saved') +
+    '</b><p class="note">' + subtitle + '</p></div><div class="cli-bars">' +
+    bar('Standard', before, 'cli-base') + bar('Code RAG', after, 'cli-input') +
+    '<p class="note">Total tokens · Input + output, including cached input</p></div></div>' +
+    '<div class="cli-breakdown">' + breakdown + '</div>' +
+    '<p class="note">Change from Standard to Code RAG. Running both used ' + format(before + after) +
+    ' tokens. Savings describe using RAG alone for these tasks. Costs and answer quality can vary.</p>')
+}
+
+function loadSavings(comparisons) {
+  if (!comparisons || JSON.stringify(comparisons) === JSON.stringify(comparisonData)) return
+  comparisonData = comparisons
+  const select = $('cliPair')
+  const selected = select.value
+  select.hidden = !comparisons.count
+  select.replaceChildren(new Option('All comparisons', 'all'), ...comparisons.recent.map((p) =>
+    new Option(date(p.timestamp) + ' · ' + (p.source === 'terminal' ? 'Terminal' : 'Dashboard'), p.pair_id)))
+  if (comparisons.recent.some((p) => p.pair_id === selected)) select.value = selected
+  showSavings()
+}
+$('cliPair').onchange = showSavings
+
+function showContext(context, preview) {
+  const { matches, method, files, chunks, refreshed, chars } = context
+  $('codexContext').hidden = false
+  html('codexContext', '<div class="between"><h2>' + icon('database') +
+    (preview ? 'Local preview' : 'Retrieved code') + '</h2><span class="cli-tag">' + esc(method) + '</span></div>' +
+    '<p>' + format(files) + ' files · ' + format(chunks) + ' chunks · ' + format(refreshed) +
+    ' files refreshed · ' + format(chars) + ' context characters</p>' +
+    (matches.length ? matches.map((hit) =>
+      '<details><summary><code>' + esc(hit.path) + ':' + hit.start + '–' + hit.end +
+      '</code> ' + esc(hit.symbol) + '</summary><pre>' + esc(hit.text) + '</pre></details>').join('')
+      : '<p>No matching code. Try a file name or function name.</p>') +
+    (preview ? '<p class="note">Local search only. Code RAG and Compare refresh these excerpts before running.</p>' : ''))
 }
 
 function usageBreakdown(totals) {
@@ -1391,6 +1467,7 @@ function showCodexReport(report) {
   $('cliState').textContent = codexInstalled ? 'CLI detected' : 'CLI unavailable'
   $('cliState').classList.toggle('available', codexInstalled)
   html('codexSummary', usageBreakdown(report.totals))
+  loadSavings(report.comparisons)
   if (!codexInstalled && !busy) codexStatus('Codex CLI was not found on PATH. Install it and restart EcoAgent.', true)
   const headers = ['Started', 'Source', 'Status', 'Input', 'Cached', 'Output', 'Reasoning', 'Total', 'Time']
   const scroll = $('codexRows').querySelector('.scroll')?.scrollLeft ?? 0
@@ -1398,7 +1475,9 @@ function showCodexReport(report) {
     ? wrapTable(
       headers,
       report.rows.map((r) => tr([
-        esc(date(r.timestamp)), r.source === 'terminal' ? 'Terminal' : 'Dashboard',
+        esc(date(r.timestamp)), (r.source === 'terminal' ? 'Terminal' : 'Dashboard') +
+          (r.mode ? ' · ' + (r.mode === 'rag' ? 'RAG' : 'Standard') : '') +
+          (r.pair_id && !r.paired ? ' · unpaired' : ''),
         '<span class="cli-tag' + (r.status === 'completed' ? ' ok' : '') + '">' + esc(r.status) + '</span>' +
           (r.reported_turns && r.reported_turns < r.turns ? ' · partial' : ''),
         format(r.input_tokens), format(r.cached_input_tokens), format(r.output_tokens),
@@ -1427,12 +1506,16 @@ async function loadCodex() {
   }
 }
 
-function showCodexResult({ run, answer, error }) {
+function showCodexResult({ run, answer, error, baseline, comparison }) {
   $('codexResult').hidden = false
   html('codexResult',
-    '<div class="between"><h2>' + icon('message-square') + 'Codex response</h2>' +
+    '<div class="between"><h2>' + icon('message-square') + (run.mode === 'rag' ? 'Code RAG response' : 'Codex response') + '</h2>' +
     '<span class="note">' + format(run.duration_ms / 1000, 2) + ' s · ' + esc(run.status) + '</span></div>' +
     (answer ? '<div class="answer">' + esc(answer) + '</div>' : '') +
+    (baseline ? '<details><summary>Standard response · ' + format(baseline.run.total_tokens) +
+      ' tokens</summary><div class="answer">' + esc(baseline.answer) + '</div></details>' : '') +
+    (comparison ? '<p class="cli-outcome">' + format(comparison.before) + ' → ' + format(comparison.after) +
+      ' tokens · ' + format(Math.abs(comparison.saved)) + (comparison.saved < 0 ? ' more' : ' saved') + '</p>' : '') +
     (error ? '<p class="warn">' + esc(error) + '</p>' : '') +
     metrics([['Input', format(run.input_tokens)], ['Cached input', format(run.cached_input_tokens)],
       ['Output', format(run.output_tokens)], ['Total tokens', format(run.total_tokens)]]) +
@@ -1441,7 +1524,12 @@ function showCodexResult({ run, answer, error }) {
         (run.reported_turns < run.turns ? 'Partial usage. Some turns had no counters.' : '')) + '</p>')
 }
 
-$('codexPrompt').oninput = refreshCodexControls
+$('codexPrompt').oninput = () => {
+  $('codexContext').hidden = true
+  $('codexContext').replaceChildren()
+  refreshCodexControls()
+}
+cliModes.forEach((input) => { input.onchange = refreshCodexControls })
 $('codexPrompt').onkeydown = (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !busy) {
     e.preventDefault()
@@ -1449,16 +1537,18 @@ $('codexPrompt').onkeydown = (e) => {
   }
 }
 $('codexExample').onclick = () => {
-  $('codexPrompt').value = 'Explain how EcoAgent chooses between the small and large models. Cite the relevant functions.'
+  $('codexPrompt').value = 'How does EcoAgent decide whether both attempts fit the budget in affordable_pair? List the limits in 60 words or fewer.'
   $('codexPrompt').focus()
-  refreshCodexControls()
+  $('codexPrompt').oninput()
 }
 $('copyCommand').onclick = async () => {
   await navigator.clipboard.writeText($('codexSample').textContent)
   toast('Command copied.')
 }
 $('codexRefresh').onclick = loadCodex
-$('codexRun').onclick = async () => {
+$('codexPreview').onclick = () => runCodex('preview')
+$('codexRun').onclick = () => runCodex(cliMode())
+async function runCodex(mode) {
   if (busy === 'codex') {
     codexStatus('Stopping Codex…')
     await get('stop', {})
@@ -1467,14 +1557,23 @@ $('codexRun').onclick = async () => {
   if (busy) return
   busy = 'codex'
   refreshControls()
-  $('codexResult').hidden = true
-  $('codexResult').replaceChildren()
-  codexStatus('Codex is working. Token counts arrive when the turn finishes.')
+  let pairId
+  if (mode !== 'preview') {
+    $('codexResult').hidden = true
+    $('codexResult').replaceChildren()
+  }
+  $('codexContext').hidden = true
+  codexStatus(mode === 'standard' ? 'Codex is working. Token counts arrive when the turn finishes.' : 'Searching local files…')
   try {
-    await stream('codex', { query: $('codexPrompt').value }, (type, data) => {
+    const request = { query: $('codexPrompt').value }
+    if (mode !== 'standard') request.mode = mode
+    await stream('codex', request, (type, data) => {
+      if (type === 'phase') codexStatus(data)
       if (type === 'result') {
         codexStatus('')
-        showCodexResult(data)
+        if (data.context) showContext(data.context, mode === 'preview')
+        if (data.run) showCodexResult(data)
+        if (data.comparison) pairId = data.run.pair_id
       }
     })
   } catch (err) {
@@ -1483,6 +1582,10 @@ $('codexRun').onclick = async () => {
     busy = ''
     refreshControls()
     await loadCodex()
+    if (pairId && comparisonData?.recent.some((p) => p.pair_id === pairId)) {
+      $('cliPair').value = pairId
+      showSavings()
+    }
   }
 }
 
