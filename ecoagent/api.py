@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 
 from .audit import Registry
 from .benchmark import Runtime, benchmark, configure, cpu, csv_text, folder, reports, valid_id
-from .codex import run_codex, usage_csv, usage_report, validate_prompt
+from .codex import MODES, run_codex, usage_csv, usage_report, validate_prompt
 from .data import ready, records
 from .lab import History, Lab
 from .settings import LIMITS, MODELS, PROFILES, ROOT, Invalid, Stopped, encode, load, safe_hit
@@ -242,8 +242,9 @@ def create_app(port=4321, runtime_factory=Runtime, history_factory=History, regi
             return error("Not found", 404)
         lab.session.admit()
         if name == "codex":
-            if set(values) != {"query"}:
-                raise Invalid("Only a Codex prompt is accepted.")
+            mode = values.get("mode", "standard")
+            if set(values) - {"query", "mode"} or "query" not in values or mode not in MODES:
+                raise Invalid("Expected a Codex prompt and an optional supported mode.")
             config = validate_prompt(values["query"])
         else:
             config = lab.prepare(values) if name == "run" else configure(values)
@@ -260,7 +261,19 @@ def create_app(port=4321, runtime_factory=Runtime, history_factory=History, regi
         def run():
             try:
                 if name == "codex":
-                    emit("result", run_codex(config, directory=ROOT, source="dashboard", cancel=signal))
+                    encoder = getattr(app.state.rt.engine, "embed", False) if state["ready"] else False
+                    emit(
+                        "result",
+                        run_codex(
+                            config,
+                            directory=ROOT,
+                            source="dashboard",
+                            cancel=signal,
+                            mode=mode,
+                            encoder=encoder,
+                            progress=lambda message: emit("phase", message),
+                        ),
+                    )
                 elif name == "run":
                     emit("result", lab.run(app.state.rt, config, values, signal, emit))
                 else:
