@@ -150,8 +150,10 @@
             <div id="routeOptions" hidden>
               <select id="routeMode" aria-label="Routing policy">
                 <option value="route">Automatic · Qwen or Codex</option>
+                <option value="adaptive">Adaptive · Learn from history</option>
                 <option value="local-only">Local only · Qwen</option>
                 <option value="compare-route">Compare routing · 1–2 Codex calls</option>
+                <option value="compare-adaptive">Compare adaptive · 1–2 Codex calls</option>
               </select>
               <label id="routeScoring" hidden>Reference answer
                 <input id="routeReference" maxlength="1000" autocomplete="off" placeholder="Optional exact match, scored locally">
@@ -206,6 +208,14 @@
             </div>
           </div>
           <div id="routingStats"></div>
+          <details id="routeGroups" hidden>
+            <summary>Results by task type</summary>
+            <div id="routeGroupStats"></div>
+          </details>
+          <details id="adaptiveDetails">
+            <summary>Adaptive routing history</summary>
+            <div id="adaptiveHistory"></div>
+          </details>
           <details id="routingDetails" hidden>
             <summary>Recent routing decisions</summary>
             <div id="routingHistory"></div>
