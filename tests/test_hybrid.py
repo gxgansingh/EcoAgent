@@ -7,10 +7,12 @@ import os
 import subprocess
 import tempfile
 import threading
+from contextlib import closing, nullcontext
 from pathlib import Path
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
+from ecoagent import adaptive, codex, hybrid
 from ecoagent.codex import run_codex, usage_report
 from ecoagent.hybrid import decide, matches, routes_csv, sequence_output, summarize
 from ecoagent.settings import Invalid
@@ -19,6 +21,37 @@ from tests.test_core import StubEngine
 
 
 class Decisions(TestCase):
+    def test_adaptive_thresholds_and_mandatory_routes(self):
+        poor = {"wins": 2, "n": 6, "estimate": 3 / 8}
+        strong = {"wins": 6, "n": 6, "estimate": 7 / 8}
+        few = {"wins": 4, "n": 4, "estimate": 5 / 6}
+
+        def pick(default="small", family="fact", restricted=False, **stats):
+            profile = {"cells": {family: stats}}
+            return adaptive.choose(default, "rule", family, profile, restricted)[0]
+
+        self.assertEqual(pick(small=few, large=few), "small")
+        self.assertEqual(pick(small=poor, large=strong), "large")
+        self.assertEqual(pick(small=poor, large=poor), "codex")
+        self.assertEqual(pick(small=poor, large=poor, restricted=True), "large")
+        self.assertEqual(pick("large", "literal", small=strong), "small")
+        self.assertEqual(pick("large", "source", small=strong), "large")
+        self.assertEqual(pick("codex", "tools", small=strong), "codex")
+
+    def test_separate_suites_with_no_overlap(self):
+        unique = set()
+        for suite, size in [("routing", 9), ("calibration", 30), ("holdout", 40)]:
+            tasks = adaptive.cases(suite)
+            self.assertEqual(len(tasks), size)
+            for _, prompt, reference in tasks:
+                self.assertTrue(reference.strip())
+                key = " ".join(prompt.casefold().split())
+                self.assertNotIn(key, unique)
+                unique.add(key)
+                trace = sequence_output(prompt)
+                if trace is not None:
+                    self.assertEqual(trace, reference)
+
     def test_capabilities_and_context_override_length(self):
         self.assertEqual(decide("What is HTTP?", None)[0], "small")
         self.assertEqual(decide("Explain binary search", None)[0], "large")
@@ -204,3 +237,143 @@ class Hybrid(TestCase):
         self.assertEqual(summary["comparisons"], 2)
         self.assertAlmostEqual(summary["savings"]["fraction"], -10 / 120)
         self.assertIsNone(summarize([row(0, 12)])["savings"]["fraction"])
+
+    def test_learns_only_after_scoring_and_keeps_fixed_policy(self):
+        self.call(mode="compare-adaptive")
+        self.assertEqual(usage_report()["routing"]["history"]["cells"], {})
+        for i in range(5):
+            row = self.call(f"Which value is number {i}?", mode="compare-adaptive", expected="wrong")
+            self.assertEqual(row["routing"]["initial"], "small")
+        chosen = self.call(mode="adaptive")["routing"]
+        self.assertEqual(chosen["initial"], "large")
+        self.assertEqual(chosen["default_model"], "small")
+        self.assertIn("0/5", chosen["reason"])
+        self.assertEqual(self.call(mode="route")["routing"]["initial"], "small")
+        self.assertEqual(self.call("Which SQL keyword?", mode="adaptive")["routing"]["initial"], "small")
+        self.assertEqual(self.provider.call_count, 6)
+        self.assertEqual(usage_report()["routing"]["history"]["custom"], 5)
+        self.assertNotIn("wrong", routes_csv())
+
+    def test_recent_history_replaces_old_outcomes(self):
+        with patch("ecoagent.adaptive.WINDOW", 5):
+            for i in range(10):
+                expected = "incorrect" if i < 5 else "local-reference-27"
+                self.call(f"Which element is {i}?", mode="compare-route", expected=expected)
+            history = usage_report()["routing"]["history"]
+            self.assertEqual(history["cells"]["fact"]["small"]["n"], 5)
+            self.assertEqual(history["cells"]["fact"]["small"]["wins"], 5)
+            self.assertEqual(self.call(mode="adaptive")["routing"]["initial"], "small")
+
+    def test_calibration_refresh_is_local_and_atomic(self):
+        with (
+            patch("ecoagent.hybrid._checkout", side_effect=lambda: nullcontext(self.root)),
+            patch("ecoagent.hybrid.Engine", side_effect=lambda _: nullcontext(self.engine)),
+            patch("ecoagent.adaptive.cases", return_value=[["sample", "Who?", "longer answer"]]),
+        ):
+            for _ in range(2):
+                result = hybrid.calibrate(lambda _: None)
+                self.assertEqual(result["history"]["cells"]["fact"]["large"]["n"], 1)
+                self.assertEqual(result["history"]["cells"]["fact"]["large"]["wins"], 1)
+            self.engine.generate = Mock(side_effect=RuntimeError("model down"))
+            with self.assertRaises(Invalid):
+                hybrid.calibrate(lambda _: None)
+        self.assertEqual(usage_report()["routing"]["history"], result["history"])
+        self.provider.assert_not_called()
+
+    def test_legacy_repeated_study_scored_once_and_unscored_attempts_ignored(self):
+        for _ in range(2):
+            self.call(mode="compare-route", expected="local-reference-27")
+        with closing(codex._database()) as db, db:
+            db.execute("DELETE FROM codex_adaptive")
+            db.execute("UPDATE codex_routes SET batch=id,task=1")
+        self.call(mode="local-only")
+        h = usage_report()["routing"]["history"]
+        self.assertEqual(h["prior"], 1)
+        self.assertEqual(h["cells"]["fact"]["small"]["wins"], 1)
+
+    def test_privacy_capabilities_and_incomplete_comparison(self):
+        with self.assertRaises(Invalid):
+            self.call("Debug a@example.org", mode="adaptive")
+        with self.assertRaises(Invalid):
+            self.call(mode="compare-adaptive", write=True)
+        self.provider.assert_not_called()
+        self.assertEqual(self.call(mode="adaptive", write=True)["routing"]["final"], "codex")
+        self.assertIn("workspace-write", self.provider.call_args.args[0])
+        self.provider.side_effect = lambda *args: "failed"
+        self.assertTrue(self.call(mode="compare-adaptive", expected="x")["error"])
+        self.assertEqual(usage_report()["routing"]["summary"]["comparisons"], 0)
+
+    def test_holdout_freeze_resume_and_shared_charges(self):
+        tasks = [
+            ["First", "Which day?", "local-reference-27"],
+            ["Next", "Debug something", "private answer"],
+        ]
+        actual = adaptive.cases
+
+        def cases(suite):
+            return tasks if suite == "holdout" else actual(suite)
+
+        with (
+            patch("ecoagent.hybrid._checkout", side_effect=lambda: nullcontext(self.root)),
+            patch("ecoagent.hybrid.Engine", side_effect=lambda _: nullcontext(self.engine)),
+            patch("ecoagent.adaptive.cases", side_effect=cases),
+        ):
+
+            def interrupt(message):
+                if message.startswith("2/2"):
+                    raise Invalid("Paused")
+
+            with self.assertRaisesRegex(Invalid, "Paused"):
+                hybrid.benchmark(interrupt, held_out=True)
+            first = usage_report()["routing"]["studies"][0]
+            self.assertEqual(first["summary"]["scored"], 1)
+            self.assertEqual(first["size"], 2)
+            self.assertEqual(first["history"]["cells"], {})
+            self.assertEqual(self.provider.call_count, 1)
+            self.assertEqual(len(self.engine.calls), 1)
+            self.call(mode="compare-route", expected="another")
+            for _ in range(2):
+                result = hybrid.benchmark(lambda _: None, held_out=True, resume=first["id"])
+                self.assertEqual(result["history"], first["history"])
+                self.assertEqual(result["used"], 330)
+                self.assertEqual(result["calls"], 3)
+                self.assertEqual(result["fixed"]["correct"], 2)
+                self.assertEqual(result["summary"]["correct"], 2)
+                self.assertEqual(self.provider.call_count, 4)
+            self.assertEqual(usage_report()["routing"]["history"]["custom"], 1)
+            self.assertEqual(usage_report()["routing"]["studies"][0]["rows"][1]["label"], "Next")
+            tasks[0][1] = "Revised"
+            with self.assertRaises(Invalid):
+                hybrid.benchmark(lambda _: None, held_out=True, resume=first["id"])
+            tasks[0][1] = actual("routing")[0][1]
+            with self.assertRaises(Invalid):
+                hybrid.benchmark(lambda _: None, held_out=True)
+
+    def test_model_divergence_and_reference_isolation(self):
+        profile = {"cells": {"fact": {"small": {"n": 6, "wins": 1, "estimate": 0.25}}}}
+        result = hybrid.route(
+            "Question?",
+            "compare-adaptive",
+            {
+                "directory": self.root,
+                "cancel": threading.Event(),
+                "write": False,
+                "source": "terminal",
+                "timeout": 10,
+            },
+            self.engine,
+            "not-revealed",
+            lambda _: None,
+            batch="example",
+            task=1,
+            profile=profile,
+        )
+        row = result["routing"]
+        self.assertEqual(row["initial"], "large")
+        self.assertEqual(row["fixed"]["initial"], "small")
+        self.assertEqual(len(self.engine.calls), 2)
+        self.assertEqual(self.provider.call_count, 1)
+        self.assertNotIn(
+            "not-revealed", str(self.engine.calls) + str(self.provider.call_args) + routes_csv()
+        )
+        self.assertEqual(usage_report()["routing"]["history"]["cells"], {})
