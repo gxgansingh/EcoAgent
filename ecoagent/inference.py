@@ -162,15 +162,17 @@ def _stop(p):
 
 
 class Engine(ExitStack):
-    def __init__(self, progress=print, *, embedding_only=False):
+    def __init__(self, progress=print, *, embedding_only=False, only_model=None):
         super().__init__()
         self.clients = {}
         progress("Verifying local models")
         binary = executable()
-        if embedding_only:
-            verify(MODELS["embedding"])
+        if embedding_only or only_model:
+            key = "embedding" if embedding_only else only_model
+            verify(MODELS[key])
+            device = "none" if key == "embedding" else select_device(binary)[0]
             try:
-                self.clients["embedding"] = self._start(binary, "embedding", "none")
+                self.clients[key] = self._start(binary, key, device)
             except BaseException:
                 self.close()
                 raise
