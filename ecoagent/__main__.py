@@ -100,7 +100,7 @@ def main():
     codex.add_argument("--cd", default=os.getcwd(), help="Working directory for Codex")
     codex.add_argument("--write", action="store_true", help="Allow Codex workspace edits for this run")
     codex.add_argument("--json", action="store_true", help="Print the answer and metrics as JSON")
-    codex.add_argument("--expected", help="Optional local exact-match reference for --compare-route")
+    codex.add_argument("--expected", help="Optional local exact-match reference for routing comparisons")
     modes = codex.add_mutually_exclusive_group()
     modes.add_argument(
         "--preview",
@@ -131,6 +131,8 @@ def main():
         ("route", "Choose Qwen 0.6B, Qwen 4B or Codex, with verified retries"),
         ("local-only", "Use Qwen without any Codex provider calls"),
         ("compare-route", "Compare a fresh Codex baseline with automatic routing, read-only"),
+        ("adaptive", "Use scored history to choose a model, with verified retries"),
+        ("compare-adaptive", "Compare Codex with adaptive routing, read-only"),
     ]:
         modes.add_argument(
             "--" + option, dest="mode", action="store_const", const=option, help=description
@@ -140,9 +142,12 @@ def main():
     )
     usage = commands.add_parser("codex-usage", help="Show tracked Codex totals and recent runs")
     commands.add_parser("codex-routes", help="Export local and provider routing metrics as CSV")
-    commands.add_parser(
-        "codex-route-bench", help="Run the fixed nine-task routing study with 9 to 18 Codex calls"
+    study = commands.add_parser(
+        "codex-route-bench", help="Run the nine-task routing study or held-out test"
     )
+    study.add_argument("--adaptive", action="store_true", help="40 held-out tasks, 40 to 80 Codex calls")
+    study.add_argument("--resume", metavar="BATCH", help="Resume an interrupted adaptive study")
+    commands.add_parser("codex-calibrate", help="Score both Qwen models on local calibration tasks")
     usage.add_argument("--csv", action="store_true", help="Export all Codex metrics as CSV")
     serve = commands.add_parser("serve")
     serve.add_argument("--open", action="store_true")
@@ -168,7 +173,14 @@ def main():
         bench.add_argument("--" + key, action="store_true")
     args = parser.parse_args()
     cmd = args.command
-    if cmd in ("codex", "codex-usage", "codex-cache-clear", "codex-route-bench", "codex-routes"):
+    if cmd in (
+        "codex",
+        "codex-usage",
+        "codex-cache-clear",
+        "codex-route-bench",
+        "codex-routes",
+        "codex-calibrate",
+    ):
         from .codex import cli
 
         return cli(args)
