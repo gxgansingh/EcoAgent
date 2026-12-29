@@ -1361,6 +1361,8 @@ const cliMode = () => {
 }
 const cliHints = {
   route: 'Choose a local model or Codex. Weak local answers can escalate to Codex.',
+  adaptive: 'Use past results for this task type. Limited history falls back to automatic routing.',
+  'compare-adaptive': 'Compare a fresh Codex answer with adaptive routing. A reference lets future tasks learn from the local attempts.',
   'local-only': 'Use Qwen on this computer. No task or source is sent to Codex, even if local verification fails.',
   'compare-route': 'Run a fresh Codex baseline, then route independently. Only the local scorer sees your reference.',
   standard: 'Codex explores the workspace on its own.',
@@ -1377,8 +1379,10 @@ function refreshCodexControls() {
   prompt.disabled = running
   cliModes.forEach((input) => { input.disabled = running })
   const mode = cliMode()
-  $('routeOptions').hidden = !['route', 'local-only', 'compare-route'].includes(mode)
-  $('routeScoring').hidden = mode !== 'compare-route'
+  const scoring = ['compare-route', 'compare-adaptive'].includes(mode)
+  const automatic = ['route', 'adaptive'].includes(mode)
+  $('routeOptions').hidden = !(scoring || automatic || mode === 'local-only')
+  $('routeScoring').hidden = !scoring
   $('routeMode').disabled = $('routeReference').disabled = running
   $('cliProvider').hidden = mode === 'local-only'
   $('cliTriple').disabled = $('cliCache').disabled = running
@@ -1389,12 +1393,13 @@ function refreshCodexControls() {
   $('codexPreview').disabled = !!busy || !prompt.value.trim()
   $('codexExample').disabled = running
   $('codexCount').textContent = format(prompt.value.length) + ' / 24,000'
-  const available = mode === 'local-only' ? state.ready : (codexInstalled || (mode === 'route' && state.ready))
-  const waitForLocal = !state.ready && (mode === 'compare-route' || (mode === 'route' && state.loading))
+  const available = mode === 'local-only' ? state.ready : (codexInstalled || (automatic && state.ready))
+  const waitForLocal = !state.ready && (scoring || (automatic && state.loading))
   $('codexRun').disabled = !running && (!!busy || !available || waitForLocal || !prompt.value.trim())
   $('codexRun').classList.toggle('stop', running)
   const label = {standard: 'Run Codex', rag: 'Run with RAG', optimize: 'Run optimized',
     route: 'Route task', 'local-only': 'Run locally', 'compare-route': 'Compare routing',
+    adaptive: 'Route adaptively', 'compare-adaptive': 'Compare adaptive',
     fresh: 'Run fresh', compare: 'Compare 2 runs', 'compare-optimized': 'Compare 3 runs'}[mode]
   html('codexRun', running ? icon('square') + 'Stop Codex' : icon('play') + label + ' <kbd>Ctrl ↵</kbd>')
 }
@@ -1564,22 +1569,91 @@ function showRouting(data) {
   const choice = latest?.id !== routingData?.recent[0]?.id ? latest?.batch : select.value
   routingData = data
   select.hidden = !data.studies.length
-  select.replaceChildren(new Option('All routed tasks', 'all'), ...data.studies.map((item, i) =>
-    new Option((i ? 'Study' : 'Latest study') + ' · ' + date(item.timestamp), item.id)))
+  select.replaceChildren(new Option('All routed tasks', 'all'), ...data.studies.map((item) =>
+    new Option((item.fixed ? 'Held out' : 'Fixed') + ' · ' + date(item.timestamp), item.id)))
   if (data.studies.some((item) => item.id === choice)) select.value = choice
   showStudy()
 }
 $('routeStudy').onchange = showStudy
+function showAdaptiveHistory(data, study) {
+  const profile = study?.history || data.history
+  const title = study?.history ? 'Frozen routing history' : 'Live routing history'
+  $('adaptiveDetails').querySelector('summary').textContent = title + ' · ' +
+    format(profile.calibration) + ' calibration tasks · ' + format(profile.prior + profile.custom) + ' prior tasks'
+  const cell = (v) => {
+    if (!v) return '—'
+    const ready = v.n >= profile.minimum
+    return format(v.wins) + '/' + format(v.n) + ' · ' +
+      (ready ? 'est. <b class="' + (v.estimate >= profile.target ? 'meets-target' : '') + '">' +
+        percent(v.estimate) + '</b>' : 'Limited data')
+  }
+  const groups = Object.entries(profile.cells).sort(([a], [b]) => a.localeCompare(b))
+  html('adaptiveHistory', (groups.length
+    ? wrapTable(['Task type', 'Qwen 0.6B', 'Qwen 4B'], groups.map(([family, m]) =>
+      tr([esc(data.families[family]), cell(m.small), cell(m.large)]))) +
+      '<p class="note">Each cell shows verified exact matches per attempt and a smoothed estimate. ' +
+      'The estimate adds one success and one failure to reduce overconfidence. The target is ' +
+      percent(profile.target) + ' with at least ' + profile.minimum +
+      ' attempts. The router keeps up to ' + profile.window + ' observations per model and task type. ' +
+      'Checked arithmetic and Python traces can still try a local model. Held-out tasks never train the router.</p>'
+    : '<p class="note">Automatic routing applies until enough scored local attempts are available. ' +
+      'Compare a task with a reference or run <code>ecoagent.cmd codex-calibrate</code> locally.</p>'))
+}
+
+function policyScores(study, accuracy) {
+  const s = study.summary, fixed = study.fixed
+  const card = (name, score, policy) =>
+    '<div><span>' + name + ' accuracy</span><strong>' + accuracy(score) + '</strong><small>' +
+    (policy ? format(policy.local_input + policy.local_output) + ' Qwen tokens · ' +
+      format(policy.retries) + ' retries' : 'Independent baseline') + '</small></div>'
+  const delta = s.correct - fixed.correct
+  const extra = s.savings.after - fixed.savings.after
+  return '<div class="policy-scores">' + card('Codex', s.baseline_correct) + card('Fixed', fixed.correct, fixed) +
+    card('Adaptive', s.correct, s) + '</div><p class="policy-change">Compared with fixed routing, ' +
+    'adaptive routing changed ' + format(study.changes) + ' initial choices, ' +
+    (delta ? 'got ' + format(Math.abs(delta)) + (delta > 0 ? ' more' : ' fewer') + ' answers right' :
+      'matched its score') + ' and used ' + (extra ? format(Math.abs(extra)) +
+      (extra > 0 ? ' more' : ' fewer') : 'the same number of') + ' Codex tokens.</p>'
+}
+
+function showTaskGroups(study, families) {
+  $('routeGroups').hidden = !study?.fixed
+  if (!study?.fixed) return
+  const grouped = new Map()
+  for (const r of study.rows) {
+    if (!grouped.has(r.family)) grouped.set(r.family, [])
+    grouped.get(r.family).push(r)
+  }
+  const misses = study.rows.filter((r) => !r.correct).map((r) => esc(r.label || 'Task ' + r.task))
+  const scores = [...grouped].map(([group, rows]) => {
+    const score = (fn) => rows.filter(fn).length + '/' + rows.length
+    const sum = (fn) => rows.reduce((n, r) => n + fn(r), 0)
+    const before = sum((r) => r.baseline_tokens)
+    const used = sum((r) => r.provider_tokens)
+    const delta = before - used
+    const saving = !before ? '—' : delta && Math.abs(delta / before) < 0.0005
+      ? format(Math.abs(delta)) + (delta > 0 ? ' fewer tokens' : ' extra tokens') : percent(delta / before)
+    return tr([esc(families[group]), score((r) => r.baseline_correct), score((r) => r.fixed.correct),
+      score((r) => r.correct), format(used), saving])
+  })
+  html('routeGroupStats', wrapTable(['Task type', 'Codex', 'Fixed', 'Adaptive', 'Adaptive Codex tokens', 'Saved vs Codex'], scores) +
+    '<p class="note">' + (misses.length ? 'Adaptive routing missed the reference on ' + misses.join(' and ') + '.' :
+      'All adaptive answers matched the references.') + '</p>')
+}
+
 function showStudy() {
   const data = routingData
   const selected = data.studies.find((item) => item.id === $('routeStudy').value)
-  const rows = data.recent.filter((row) => !selected || row.batch === selected.id)
+  const rows = selected?.rows || data.recent
+  const fixed = selected?.fixed
+  showAdaptiveHistory(data, selected)
+  showTaskGroups(selected, data.families)
   const s = selected?.summary || data.summary, pair = s.savings
   const mix = pair ? s.comparison_mix : s.mix
   const n = pair ? s.comparisons : s.runs
   const distribution = Object.entries(mix).map(([key, value]) =>
     '<span><i class="route-' + key + '"></i>' + routeNames[key] + ' <b>' + format(value) + '</b></span>').join('')
-  const scale = pair ? Math.max(pair.before, pair.after, 1) : 1
+  const scale = pair ? Math.max(pair.before, pair.after, fixed?.savings.after || 0, 1) : 1
   const bar = (name, count, style) =>
     '<div class="cli-bar"><span>' + name + '</span><div><b class="' + style + '" style="width:' +
       (100 * count / scale) + '%"></b></div><strong>' + format(count) + '</strong></div>'
@@ -1588,30 +1662,42 @@ function showStudy() {
     '"><div><strong>' + (pair.fraction == null ? '—' : percent(Math.abs(pair.fraction))) + '</strong> ' +
     (pair.saved < 0 ? 'more' : pair.saved ? 'fewer' : 'change in') + ' Codex tokens</div>' +
     '<b>' + format(Math.abs(pair.saved)) + (pair.saved < 0 ? ' additional tokens' : ' tokens saved') + '</b>' +
-    '<p class="note">' + format(n) + ' matched ' + (n === 1 ? 'task' : 'tasks') + ' · ' + format(s.retries) +
-    (s.retries === 1 ? ' escalation' : ' escalations') + '</p></div><div class="cli-bars">' +
-    bar('Codex only', pair.before, 'cli-base') + bar('Routed', pair.after, 'cli-input') +
+    '<p class="note">' + (fixed ? format(n) + ' of ' + format(selected.size) + ' held-out tasks · ' +
+    (n === selected.size ? 'Complete' : 'Partial') : format(n) + ' matched ' + (n === 1 ? 'task' : 'tasks') +
+    ' · ' + format(s.retries) + (s.retries === 1 ? ' escalation' : ' escalations')) +
+    '</p></div><div class="cli-bars">' + bar('Codex only', pair.before, 'cli-base') +
+    (fixed ? bar('Fixed', fixed.savings.after, 'cli-fixed') : '') +
+    bar(fixed ? 'Adaptive' : 'Routed', pair.after, 'cli-input') +
     '<p class="note">Codex input + output, including provider-cached tokens</p></div></div>' +
+    (fixed ? policyScores(selected, accuracy) :
     '<div class="cli-breakdown"><div>Codex accuracy<b>' + accuracy(s.baseline_correct) + '</b></div>' +
     '<div>Routed accuracy<b>' + accuracy(s.correct) + '</b></div>' +
     '<div>Local input tokens<b>' + format(s.local_input) + '</b></div>' +
-    '<div>Local output tokens<b>' + format(s.local_output) + '</b></div></div>'
+    '<div>Local output tokens<b>' + format(s.local_output) + '</b></div></div>')
     : '<p class="cli-empty">Choose Route → Compare routing to compare a fresh Codex answer with the routed answer. Add a reference to score accuracy.</p>'
-  html('routingStats', panel + (n ? '<div class="route-mix"><strong>Final model</strong>' + distribution + '</div>' : '') +
-    (pair ? '<p class="note">Completed comparisons only. Accuracy uses exact matches on ' + format(s.scored) +
+  html('routingStats', panel + (n ? '<div class="route-mix"><strong>' + (fixed ? 'Adaptive final model' : 'Final model') +
+    '</strong>' + distribution + '</div>' : '') +
+    (fixed ? '<p class="note">Exact matches on short answers. Adaptive Qwen used ' + format(s.local_input) +
+    ' input and ' + format(s.local_output) + ' output tokens including retries. Identical routed calls were shared. ' +
+    'This study used ' + format(selected.used) + ' Codex tokens across ' + format(selected.calls) + ' calls.</p>' :
+    pair ? '<p class="note">Completed comparisons only. Accuracy uses exact matches on ' + format(s.scored) +
     ' tasks with references. Local counts include retries. Both sides used ' + format(pair.before + pair.after) +
     ' Codex tokens in total.</p>' : ''))
   $('routingDetails').hidden = !rows.length
-  $('routingDetails').querySelector('summary').textContent = 'Recent routing decisions · ' +
-    format(s.runs) + (s.runs === 1 ? ' routed task' : ' routed tasks')
-  html('routingHistory', wrapTable(['Task', 'Model path', 'Local tokens', 'Baseline', 'Routed Codex', 'Exact match¹'],
-    rows.slice(0, 30).map((r) => tr([r.task ? esc(r.label || 'Task ' + r.task) : esc(date(r.timestamp)),
+  $('routingDetails').querySelector('summary').textContent = (selected ? 'Study decisions' : 'Recent routing decisions') +
+    ' · ' + format(rows.length) + (rows.length === 1 ? ' routed task' : ' routed tasks')
+  html('routingHistory', wrapTable(['Task', ...(fixed ? ['Fixed path'] : []), fixed ? 'Adaptive path' : 'Model path',
+    'Local tokens', 'Baseline', 'Routed Codex', 'Exact match¹'],
+    rows.map((r) => tr([r.task ? esc(r.label || 'Task ' + r.task) : esc(date(r.timestamp)),
+      ...(fixed ? [esc(routePath(r.fixed))] : []),
       '<details><summary>' + esc(routePath(r)) + '</summary><p class="note">' + esc(r.reason) +
       (r.attempts || []).map((a) => a.issue ? '<br>' + routeNames[a.model] + ' · ' + esc(a.issue) : '').join('') +
       '</p></details>', format(r.local_output == null ? null : r.local_input + r.local_output),
       format(r.baseline_tokens), format(r.provider_tokens),
-      r.correct == null ? '—' : routeMark(r.baseline_correct) + ' → ' + routeMark(r.correct)]))) +
-    '<p class="note">¹ Codex only → routed. Select a model path to see the decision. The CSV contains all completed routes.</p>')
+      r.correct == null ? '—' : routeMark(r.baseline_correct) + ' → ' +
+        (fixed ? routeMark(r.fixed.correct) + ' → ' : '') + routeMark(r.correct)]))) +
+    '<p class="note">¹ Codex only → ' + (fixed ? 'fixed → adaptive. Local and routed counts are adaptive' : 'routed') +
+    '. Select a model path to see the decision. The CSV contains all completed routes.</p>')
 }
 
 function showRouteAnswer({ routing: r, answer, error, baseline, comparison }) {
@@ -1758,7 +1844,9 @@ async function runCodex(mode) {
     mode === 'preview' || $('routeOptions').hidden ? 'Searching local files…' : 'Choosing a model…')
   try {
     const request = { query: $('codexPrompt').value }
-    if (mode === 'compare-route' && $('routeReference').value.trim()) request.expected = $('routeReference').value.trim()
+    if (['compare-route', 'compare-adaptive'].includes(mode) && $('routeReference').value.trim()) {
+      request.expected = $('routeReference').value.trim()
+    }
     if (mode !== 'standard') request.mode = mode
     await stream('codex', request, (type, data) => {
       if (type === 'phase') codexStatus(data)
@@ -1767,7 +1855,7 @@ async function runCodex(mode) {
         if (data.context) showContext(data.context, mode === 'preview', data.compression)
         if (data.routing) showRouteAnswer(data)
         else if (data.run || data.cache) showCodexResult(data)
-        if (data.comparison) pairId = data.run.pair_id
+        if (data.comparison) pairId = data.run?.pair_id
       }
     })
   } catch (err) {
