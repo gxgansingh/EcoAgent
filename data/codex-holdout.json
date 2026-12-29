@@ -1,0 +1,47 @@
+[
+  ["Redirect", "What HTTP status code stands for Moved Permanently? Reply with only the integer.", "301"],
+  ["Hex digit", "How many bits does a single hexadecimal digit represent? Reply with only the integer.", "4"],
+  ["Stack", "What four-letter acronym describes the removal order of a stack? Reply with only the uppercase acronym.", "LIFO"],
+  ["DNS", "Which UDP port does a standard DNS server listen on by default? Reply with only the integer.", "53"],
+  ["Binary storage", "How many bytes are in one kibibyte? Reply with only the integer.", "1024"],
+  ["Missing method", "Which HTTP status code means Method Not Allowed? Reply with only the integer.", "405"],
+  ["Text encoding", "What is the decimal ASCII value of uppercase A? Reply with only the integer.", "65"],
+  ["Tree edges", "A tree with 23 vertices has how many edges? Reply with only the integer.", "22"],
+
+  ["Generator", "Which Python keyword emits a value and suspends a generator function? Reply with only the keyword.", "yield"],
+  ["SQL grouping", "Which SQL keyword filters groups after aggregation? Reply with only the uppercase keyword.", "HAVING"],
+  ["Type test", "Which Python built-in checks if an object belongs to a class or its subclasses? Reply with only the function name.", "isinstance"],
+  ["Loop skip", "Which Python keyword skips to the next iteration of a loop? Reply with only the keyword.", "continue"],
+  ["SQL duplicates", "Which single SQL keyword following SELECT eliminates duplicate rows? Reply with only the uppercase keyword.", "DISTINCT"],
+  ["Exception cleanup", "Which Python clause always runs when leaving a try block normally or via an exception? Reply with only the keyword.", "finally"],
+  ["Web link", "Which HTML attribute holds the destination URL on an anchor element? Reply with only the lowercase attribute name.", "href"],
+  ["Character code", "Which Python built-in takes a character and gives its Unicode code point? Reply with only the function name.", "ord"],
+
+  ["Tuple minimum", "What does this Python code print? Reply with only the integer.\nscores = (12, -8, 17, -3)\nprint(min(scores))", "-8"],
+  ["Rank", "What does this Python code print? Reply with only the integer.\nprint(sorted([20, 3, 14, 9, 11])[2])", "11"],
+  ["Nested index", "What does this Python code print? Reply with only the character.\npets = ['otter', 'lynx', 'seal']\nprint(pets[1][-2])", "n"],
+  ["Letters", "What does this Python code print? Reply with only the resulting word.\nprint(max(['blue', 'orange', 'violet', 'green']))", "violet"],
+  ["Negative sum", "What does this Python code print? Reply with only the integer.\nchanges = [17, -3, 4, -6, 1]\nprint(sum(changes))", "13"],
+  ["Selected length", "What does this Python code print? Reply with only the integer.\nwords = ('lime', 'apricot', 'kiwi')\nprint(len(words[-2]))", "7"],
+
+  ["Dictionary order", "What does this Python 3.11 code print? Reply with only the character.\nd = dict.fromkeys('cabca')\nprint(list(d)[1])", "a"],
+  ["Integer remainder", "What does this Python code print? Reply with only the integer.\nprint(-19 % 6)", "5"],
+  ["Reverse stride", "What does this Python code print? Reply with only the resulting string.\nprint('abcdefghi'[::-3])", "ifc"],
+  ["Aliased lists", "What does this Python code print? Reply with only the integer.\nrows = [[1]] * 3\nrows[2].append(5)\nprint(sum(rows[0]))", "6"],
+  ["Set difference", "What does this Python code print? Reply with only the integer.\nprint(len(set('notebook') - set('book')))", "3"],
+  ["Filtered sum", "What does this Python code print? Reply with only the integer.\nprint(sum(n for n in range(9) if n % 3 == 1))", "12"],
+
+  ["Gross power", "In ecoagent/energy.py, which result key in corrected stores the original unadjusted CPU joules? Reply with only the key.", "grossCpuJ"],
+  ["Carbon scale", "In ecoagent/energy.py, which integer divisor does carbon use? Reply with only the integer.", "3600"],
+  ["Route difficulty", "In ecoagent/routing.py, which difficulty string does analyze assign to a choice when hard is false? Reply with only the word.", "moderate"],
+  ["Question limit", "In ecoagent/routing.py, above what query length does simple_route return None regardless of comparison terms for non-arithmetic input? Reply with only the integer.", "150"],
+  ["Probe cap", "In ecoagent/agent.py, which key does probe_limit read inside the complexity section? Reply with only the key.", "probeCap"],
+  ["Retry carbon", "In ecoagent/agent.py, which budget key does retry_allowed pass to carbon as its second argument? Reply with only the key.", "intensity"],
+
+  ["Shared guard", "Compare retry_allowed in ecoagent/agent.py and affordable_pair in ecoagent/routing.py. Which function do both call to check resource limits? Reply with only the function name.", "exceeded"],
+  ["Meter import", "Compare ecoagent/agent.py with ecoagent/energy.py. Which function defined in the latter is used by infer to subtract idle energy? Reply with only the function name.", "corrected"],
+  ["Fallback extraction", "Compare ecoagent/agent.py and ecoagent/routing.py. Which function imported from arithmetic by both modules checks a single explicit operation? Reply with only the function name.", "literal_result"],
+  ["List mutation", "Debug this Python loop. What integer is printed? Reply with only the integer.\nvalues = [2, 4, 6, 8]\nfor n in values:\n    values.remove(n)\nprint(sum(values))", "12"],
+  ["Default argument", "Debug this Python example. What integer is printed? Reply with only the integer.\ndef track(x, seen=[]):\n    seen.append(x)\n    return len(seen)\ntrack(3)\ntrack(4, [])\nprint(track(5))", "2"],
+  ["Iterator reuse", "Debug this Python iterator. What integer is printed? Reply with only the integer.\nit = iter([5, 7, 11])\nnext(it)\na = sum(it)\nprint(a - sum(it))", "18"]
+]
