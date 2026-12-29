@@ -1,0 +1,47 @@
+[
+  [
+    "HTTP constant",
+    "Which HTTP status code means Not Found? Reply with only the integer.",
+    "404"
+  ],
+  [
+    "Python built-in",
+    "In Python, which built-in function gives the number of items in a list? Reply with only the function name without parentheses.",
+    "len"
+  ],
+  [
+    "Package filename",
+    "What is the conventional Python package initializer filename? Reply with only the filename.",
+    "__init__.py"
+  ],
+  [
+    "Energy flag",
+    "In ecoagent/energy.py, which dictionary key does corrected set to True for a negative net channel value? Reply with only the key.",
+    "belowIdle"
+  ],
+  [
+    "Output budget",
+    "In ecoagent/routing.py, which budget key does affordable_pair use to cap combined expected output tokens? Reply with only the key.",
+    "maxOutput"
+  ],
+  [
+    "Sequence trace",
+    "What does this Python code print? Reply with only the integer.\nvalues = [4, 8, 15, 16, 23]\nprint(values[-2])",
+    "16"
+  ],
+  [
+    "String trace",
+    "What does this Python code print? Reply with only the resulting word.\nwords = ['solar', 'wind', 'hydro']\nprint(sorted(words)[0])",
+    "hydro"
+  ],
+  [
+    "Cross-file check",
+    "Compare affordable_pair in ecoagent/routing.py with retry_allowed in ecoagent/agent.py. Which function rejects missing measured joules? Reply with only the function name.",
+    "retry_allowed"
+  ],
+  [
+    "Closure debugging",
+    "Debug the late binding in this Python example. What integer is printed? Reply with only the integer.\ncallbacks = [lambda: i for i in range(4)]\nprint(callbacks[0]())",
+    "3"
+  ]
+]
