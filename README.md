@@ -12,11 +12,15 @@ Open [Codex CLI](http://127.0.0.1:4321/#codex) after starting the dashboard, or 
 .\ecoagent.cmd codex --rag "Explain affordable_pair in routing.py"
 .\ecoagent.cmd codex --optimize "Explain how affordable_pair checks both attempts in routing.py"
 .\ecoagent.cmd codex --fresh "Explain how affordable_pair checks both attempts in routing.py"
+.\ecoagent.cmd codex --route "Explain affordable_pair in routing.py"
+.\ecoagent.cmd codex --local-only "What is 14 times 3?"
+.\ecoagent.cmd codex --compare-route --expected "404" "Which HTTP status code means Not Found? Reply with only the integer."
 .\ecoagent.cmd codex --compare "Explain affordable_pair in routing.py"
 .\ecoagent.cmd codex --compare-optimized "Explain affordable_pair in routing.py"
 .\ecoagent.cmd codex --cd "D:\Projects\EcoAgent" --json "Summarize the current Git diff"
 .\ecoagent.cmd codex-usage
 .\ecoagent.cmd codex-usage --csv | Set-Content -Encoding utf8 .\codex-usage.csv
+.\ecoagent.cmd codex-routes | Set-Content -Encoding utf8 .\routing-usage.csv
 ```
 
 | Dashboard action | CLI option | What happens |
@@ -26,6 +30,9 @@ Open [Codex CLI](http://127.0.0.1:4321/#codex) after starting the dashboard, or 
 | Code RAG | `--rag` | One Codex run receives the task with a compact set of matching excerpts. Codex can inspect more code if needed. |
 | Optimized | `--optimize` | Compress the request and check for a reusable local answer. A miss starts one Codex call. |
 | Optimized with reuse unchecked | `--fresh` | Compress the request without reading or saving answers. |
+| Route → Automatic | `--route` | Choose a local Qwen model or Codex. Weak local answers can escalate to Codex. |
+| Route → Local only | `--local-only` | Use Qwen only. Stops if verification fails or the task requires tools. |
+| Route → Compare routing | `--compare-route` | A fresh Codex baseline and an independent routed attempt use one or two provider calls. Add a reference for local exact-match scoring. |
 | Compare | `--compare` | Two fresh read-only runs use the same task and working directory. Both count toward account usage. |
 | Compare with Include Optimized checked | `--compare-optimized` | Three fresh read-only calls measure Standard, Code RAG and Optimized. Eligible optimized answers can seed the local cache. |
 
@@ -40,6 +47,14 @@ Eligible optimized answers expire after 24 hours. The local cache is separate fr
 - **History** — The tab refreshes every five seconds while visible and shows the most recent 100 runs. Totals and CSV exports include all tracked runs. Metrics live in `storage/codex.sqlite`. Set `ECO_CODEX_DB` to the same absolute file path for both processes to use a different location. EcoAgent excludes prompts, answers, raw events and working paths from this database.
 
 Only calls launched through EcoAgent are tracked. Existing Codex sessions and direct `codex` commands stay separate. Token counts do not measure charges or cloud energy. The lab's local routing, cache, resource limits and training data remain separate.
+
+## Automatic task routing
+
+Open **Codex CLI → Route**. Use **Automatic** for short questions on Qwen 0.6B, focused code analysis on Qwen 4B and tool-dependent work on Codex. Failed checks or an unavailable local model can trigger a provider call. Select **Local only** to prevent that. Dashboard requests remain read-only. Terminal `--route --write` goes directly to Codex with workspace-write access.
+
+The latest nine-task study used **44,464 routed Codex tokens** versus **133,012 for Codex alone**. Each matched 9/9 references. Qwen consumed 1,290 local tokens. The first study scored 8/9 before a verification change. The [report](docs/CODEX-ROUTING.md) covers both runs, the small sample and how to reproduce them.
+
+Use **Routing CSV** for task-level counts and decisions. The ordinary Codex export includes provider calls only. Routing uses prompt compression and source retrieval when relevant. It bypasses saved answers so comparisons measure model selection. The optional `--expected` value is scored locally after both answers arrive. Avoid sensitive references in shell history.
 
 ## Python benchmark results
 
@@ -124,6 +139,7 @@ The optional live dashboard test uses installed Chrome and a temporary database.
 | FastAPI and SQLite | [API](ecoagent/api.py), [history and cache](ecoagent/lab.py) |
 | Codex CLI | [Windows command](ecoagent.cmd), [event parsing and usage storage](ecoagent/codex.py), [code indexing](ecoagent/codebase.py), [accounting tests](tests/test_codex.py), [retrieval tests](tests/test_codebase.py) |
 | Prompt compression and answer reuse | [Compressor and semantic cache](ecoagent/optimization.py), [measurement report](docs/CODEX-OPTIMIZATION.md), [offline tests](tests/test_optimization.py) |
+| Qwen and Codex routing | [Router and verifier](ecoagent/hybrid.py), [study tasks](data/codex-routing.json), [report](docs/CODEX-ROUTING.md), [tests](tests/test_hybrid.py) |
 | Inference | [llama.cpp adapter](ecoagent/inference.py), [model pins](config/models.json), [runtime checksums](config/runtime.json) |
 | Search and routing | [FAISS and BM25](ecoagent/retrieval.py), [router](ecoagent/routing.py), [verifier](ecoagent/agent.py) |
 | Arithmetic | [Bounded expression parser and exact number formatting](ecoagent/arithmetic.py) |
