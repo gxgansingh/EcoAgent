@@ -1354,11 +1354,15 @@ let comparisonData, optimizationData
 const cliModes = [...document.querySelectorAll('input[name="cliMode"]')]
 const cliMode = () => {
   const mode = cliModes.find((item) => item.checked).value
+  if (mode === 'route') return $('routeMode').value
   if (mode === 'compare' && $('cliTriple').checked) return 'compare-optimized'
   if (mode === 'optimize' && !$('cliCache').checked) return 'fresh'
   return mode
 }
 const cliHints = {
+  route: 'Choose a local model or Codex. Weak local answers can escalate to Codex.',
+  'local-only': 'Use Qwen on this computer. No task or source is sent to Codex, even if local verification fails.',
+  'compare-route': 'Run a fresh Codex baseline, then route independently. Only the local scorer sees your reference.',
   standard: 'Codex explores the workspace on its own.',
   rag: 'Attach the most relevant code excerpts to one task.',
   optimize: 'Compress the request and check for a matching local answer before calling Codex.',
@@ -1372,18 +1376,26 @@ function refreshCodexControls() {
   const prompt = $('codexPrompt')
   prompt.disabled = running
   cliModes.forEach((input) => { input.disabled = running })
+  const mode = cliMode()
+  $('routeOptions').hidden = !['route', 'local-only', 'compare-route'].includes(mode)
+  $('routeScoring').hidden = mode !== 'compare-route'
+  $('routeMode').disabled = $('routeReference').disabled = running
+  $('cliProvider').hidden = mode === 'local-only'
   $('cliTriple').disabled = $('cliCache').disabled = running
-  $('cliThird').hidden = !cliMode().startsWith('compare')
+  $('cliThird').hidden = !['compare', 'compare-optimized'].includes(mode)
   $('cliReuse').hidden = !['optimize', 'fresh'].includes(cliMode())
   $('clearAnswers').disabled = !!busy
   $('cliHint').textContent = cliHints[cliMode()]
   $('codexPreview').disabled = !!busy || !prompt.value.trim()
   $('codexExample').disabled = running
   $('codexCount').textContent = format(prompt.value.length) + ' / 24,000'
-  $('codexRun').disabled = !running && (!!busy || !codexInstalled || !prompt.value.trim())
+  const available = mode === 'local-only' ? state.ready : (codexInstalled || (mode === 'route' && state.ready))
+  const waitForLocal = !state.ready && (mode === 'compare-route' || (mode === 'route' && state.loading))
+  $('codexRun').disabled = !running && (!!busy || !available || waitForLocal || !prompt.value.trim())
   $('codexRun').classList.toggle('stop', running)
   const label = {standard: 'Run Codex', rag: 'Run with RAG', optimize: 'Run optimized',
-    fresh: 'Run fresh', compare: 'Compare 2 runs', 'compare-optimized': 'Compare 3 runs'}[cliMode()]
+    route: 'Route task', 'local-only': 'Run locally', 'compare-route': 'Compare routing',
+    fresh: 'Run fresh', compare: 'Compare 2 runs', 'compare-optimized': 'Compare 3 runs'}[mode]
   html('codexRun', running ? icon('square') + 'Stop Codex' : icon('play') + label + ' <kbd>Ctrl ↵</kbd>')
 }
 
@@ -1538,6 +1550,89 @@ function usageBreakdown(totals) {
       ' uncached input tokens · ' + (input ? percent(cached / input) : '0%') + ' of input cached</p>' : '')
 }
 
+const routeNames = {small: 'Qwen 0.6B', large: 'Qwen 4B', codex: 'Codex'}
+const routeMark = (v) => v == null ? '—' : v ? 'Correct' : 'Miss'
+const routePath = (r) => r.attempts.map((a) => routeNames[a.model])
+  .concat(r.final === 'codex' ? ['Codex'] : []).join(' → ')
+let lastRouting
+let routingData
+function showRouting(data) {
+  if (!data || JSON.stringify(data) === lastRouting) return
+  lastRouting = JSON.stringify(data)
+  const select = $('routeStudy')
+  const latest = data.recent[0]
+  const choice = latest?.id !== routingData?.recent[0]?.id ? latest?.batch : select.value
+  routingData = data
+  select.hidden = !data.studies.length
+  select.replaceChildren(new Option('All routed tasks', 'all'), ...data.studies.map((item, i) =>
+    new Option((i ? 'Study' : 'Latest study') + ' · ' + date(item.timestamp), item.id)))
+  if (data.studies.some((item) => item.id === choice)) select.value = choice
+  showStudy()
+}
+$('routeStudy').onchange = showStudy
+function showStudy() {
+  const data = routingData
+  const selected = data.studies.find((item) => item.id === $('routeStudy').value)
+  const rows = data.recent.filter((row) => !selected || row.batch === selected.id)
+  const s = selected?.summary || data.summary, pair = s.savings
+  const mix = pair ? s.comparison_mix : s.mix
+  const n = pair ? s.comparisons : s.runs
+  const distribution = Object.entries(mix).map(([key, value]) =>
+    '<span><i class="route-' + key + '"></i>' + routeNames[key] + ' <b>' + format(value) + '</b></span>').join('')
+  const scale = pair ? Math.max(pair.before, pair.after, 1) : 1
+  const bar = (name, count, style) =>
+    '<div class="cli-bar"><span>' + name + '</span><div><b class="' + style + '" style="width:' +
+      (100 * count / scale) + '%"></b></div><strong>' + format(count) + '</strong></div>'
+  const accuracy = (value) => s.scored ? format(value) + '/' + format(s.scored) + ' · ' + percent(value / s.scored) : 'Unscored'
+  const panel = pair ? '<div class="cli-compare"><div class="cli-delta' + (pair.saved < 0 ? ' increase' : '') +
+    '"><div><strong>' + (pair.fraction == null ? '—' : percent(Math.abs(pair.fraction))) + '</strong> ' +
+    (pair.saved < 0 ? 'more' : pair.saved ? 'fewer' : 'change in') + ' Codex tokens</div>' +
+    '<b>' + format(Math.abs(pair.saved)) + (pair.saved < 0 ? ' additional tokens' : ' tokens saved') + '</b>' +
+    '<p class="note">' + format(n) + ' matched ' + (n === 1 ? 'task' : 'tasks') + ' · ' + format(s.retries) +
+    (s.retries === 1 ? ' escalation' : ' escalations') + '</p></div><div class="cli-bars">' +
+    bar('Codex only', pair.before, 'cli-base') + bar('Routed', pair.after, 'cli-input') +
+    '<p class="note">Codex input + output, including provider-cached tokens</p></div></div>' +
+    '<div class="cli-breakdown"><div>Codex accuracy<b>' + accuracy(s.baseline_correct) + '</b></div>' +
+    '<div>Routed accuracy<b>' + accuracy(s.correct) + '</b></div>' +
+    '<div>Local input tokens<b>' + format(s.local_input) + '</b></div>' +
+    '<div>Local output tokens<b>' + format(s.local_output) + '</b></div></div>'
+    : '<p class="cli-empty">Choose Route → Compare routing to compare a fresh Codex answer with the routed answer. Add a reference to score accuracy.</p>'
+  html('routingStats', panel + (n ? '<div class="route-mix"><strong>Final model</strong>' + distribution + '</div>' : '') +
+    (pair ? '<p class="note">Completed comparisons only. Accuracy uses exact matches on ' + format(s.scored) +
+    ' tasks with references. Local counts include retries. Both sides used ' + format(pair.before + pair.after) +
+    ' Codex tokens in total.</p>' : ''))
+  $('routingDetails').hidden = !rows.length
+  $('routingDetails').querySelector('summary').textContent = 'Recent routing decisions · ' +
+    format(s.runs) + (s.runs === 1 ? ' routed task' : ' routed tasks')
+  html('routingHistory', wrapTable(['Task', 'Model path', 'Local tokens', 'Baseline', 'Routed Codex', 'Exact match¹'],
+    rows.slice(0, 30).map((r) => tr([r.task ? esc(r.label || 'Task ' + r.task) : esc(date(r.timestamp)),
+      '<details><summary>' + esc(routePath(r)) + '</summary><p class="note">' + esc(r.reason) +
+      (r.attempts || []).map((a) => a.issue ? '<br>' + routeNames[a.model] + ' · ' + esc(a.issue) : '').join('') +
+      '</p></details>', format(r.local_output == null ? null : r.local_input + r.local_output),
+      format(r.baseline_tokens), format(r.provider_tokens),
+      r.correct == null ? '—' : routeMark(r.baseline_correct) + ' → ' + routeMark(r.correct)]))) +
+    '<p class="note">¹ Codex only → routed. Select a model path to see the decision. The CSV contains all completed routes.</p>')
+}
+
+function showRouteAnswer({ routing: r, answer, error, baseline, comparison }) {
+  $('codexResult').hidden = false
+  const feedback = r.attempts.filter((a) => a.issue).map((a) =>
+    '<p class="note">' + routeNames[a.model] + ' · ' + esc(a.issue) + '</p>').join('')
+  const scored = r.correct == null ? '' : '<p>Exact match · Codex ' + routeMark(r.baseline_correct) +
+    ' → routed ' + routeMark(r.correct) + '</p>'
+  html('codexResult', '<div class="between"><h2>' + icon('git-fork') + esc(routePath(r)) +
+    '</h2><span class="cli-tag ok">' + (r.final === 'codex' ? 'Provider' : 'Local answer') +
+    '</span></div><p class="note">' + esc(r.reason) + '</p>' + feedback +
+    '<div class="answer">' + esc(answer) + '</div>' +
+    (baseline ? '<details><summary>Codex baseline · ' + format(r.baseline_tokens) +
+      ' tokens</summary><div class="answer">' + esc(baseline.answer) + '</div></details>' : '') +
+    metrics([['Local input', format(r.local_input)], ['Local output', format(r.local_output)],
+      ['Routed Codex', format(r.provider_tokens)], comparison
+        ? [comparison.saved < 0 ? 'Extra Codex tokens' : 'Codex tokens saved', format(Math.abs(comparison.saved))]
+        : ['Elapsed', format(r.duration_ms / 1000, 2) + ' s']]) + scored +
+    (error ? '<p class="warn">' + esc(error) + '</p>' : ''))
+}
+
 function showCodexReport(report) {
   codexInstalled = report.installed
   $('cliState').textContent = codexInstalled ? 'CLI detected' : 'CLI unavailable'
@@ -1545,7 +1640,8 @@ function showCodexReport(report) {
   html('codexSummary', usageBreakdown(report.totals))
   loadSavings(report.comparisons)
   loadOptimization(report.optimization)
-  if (!codexInstalled && !busy) codexStatus('Codex CLI was not found on PATH. Install it and restart EcoAgent.', true)
+  showRouting(report.routing)
+  if (!codexInstalled && !busy && $('routeOptions').hidden) codexStatus('Codex CLI was not found on PATH. Install it and restart EcoAgent.', true)
   const headers = ['Started', 'Source', 'Status', 'Input', 'Cached', 'Output', 'Reasoning', 'Total', 'Time']
   const scroll = $('codexRows').querySelector('.scroll')?.scrollLeft ?? 0
   html('codexRows', report.rows.length
@@ -1553,7 +1649,7 @@ function showCodexReport(report) {
       headers,
       report.rows.map((r) => tr([
         esc(date(r.timestamp)), (r.source === 'terminal' ? 'Terminal' : 'Dashboard') +
-          (r.mode ? ' · ' + (r.mode === 'rag' ? 'RAG' : r.mode === 'optimized' ? 'Optimized' : 'Standard') : '') +
+          (r.mode ? ' · ' + ({rag: 'RAG', optimized: 'Optimized', 'route-baseline': 'Baseline', 'route-codex': 'Routed'}[r.mode] || 'Standard') : '') +
           (r.pair_id && !r.paired ? ' · unpaired' : ''),
         '<span class="cli-tag' + (r.status === 'completed' ? ' ok' : '') + '">' + esc(r.status) + '</span>' +
           (r.reported_turns && r.reported_turns < r.turns ? ' · partial' : ''),
@@ -1614,12 +1710,17 @@ function showCodexResult({ run, answer, error, baseline, comparison, rag, cache 
 }
 
 $('codexPrompt').oninput = () => {
+  $('routeReference').value = ''
   $('codexContext').hidden = true
   $('codexContext').replaceChildren()
   refreshCodexControls()
 }
 cliModes.forEach((input) => { input.onchange = refreshCodexControls })
 $('cliCache').onchange = $('cliTriple').onchange = refreshCodexControls
+$('routeMode').onchange = () => {
+  codexStatus('')
+  refreshCodexControls()
+}
 $('codexPrompt').onkeydown = (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !busy) {
     e.preventDefault()
@@ -1653,16 +1754,19 @@ async function runCodex(mode) {
     $('codexResult').replaceChildren()
   }
   $('codexContext').hidden = true
-  codexStatus(mode === 'standard' ? 'Codex is working. Token counts arrive when the turn finishes.' : 'Searching local files…')
+  codexStatus(mode === 'standard' ? 'Codex is working. Token counts arrive when the turn finishes.' :
+    mode === 'preview' || $('routeOptions').hidden ? 'Searching local files…' : 'Choosing a model…')
   try {
     const request = { query: $('codexPrompt').value }
+    if (mode === 'compare-route' && $('routeReference').value.trim()) request.expected = $('routeReference').value.trim()
     if (mode !== 'standard') request.mode = mode
     await stream('codex', request, (type, data) => {
       if (type === 'phase') codexStatus(data)
       if (type === 'result') {
         codexStatus('')
         if (data.context) showContext(data.context, mode === 'preview', data.compression)
-        if (data.run || data.cache) showCodexResult(data)
+        if (data.routing) showRouteAnswer(data)
+        else if (data.run || data.cache) showCodexResult(data)
         if (data.comparison) pairId = data.run.pair_id
       }
     })
