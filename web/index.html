@@ -129,7 +129,7 @@
         <div class="pagehead">
           <div>
             <h1>Codex CLI</h1>
-            <p>Compare token usage with code retrieval, prompt compression and local answer reuse.</p>
+            <p>Route tasks between local Qwen models and Codex, then compare token usage and accuracy.</p>
           </div>
           <a class="secondary" href="/api/codex.csv" download="EcoAgent-codex.csv"
             ><i data-i="download"></i>Export CSV</a>
@@ -144,7 +144,18 @@
               <label><input type="radio" name="cliMode" value="standard" checked><span>Standard</span></label>
               <label><input type="radio" name="cliMode" value="rag"><span>Code RAG</span></label>
               <label><input type="radio" name="cliMode" value="optimize"><span>Optimized</span></label>
+              <label><input type="radio" name="cliMode" value="route"><span>Route</span></label>
               <label><input type="radio" name="cliMode" value="compare"><span>Compare</span></label>
+            </div>
+            <div id="routeOptions" hidden>
+              <select id="routeMode" aria-label="Routing policy">
+                <option value="route">Automatic · Qwen or Codex</option>
+                <option value="local-only">Local only · Qwen</option>
+                <option value="compare-route">Compare routing · 1–2 Codex calls</option>
+              </select>
+              <label id="routeScoring" hidden>Reference answer
+                <input id="routeReference" maxlength="1000" autocomplete="off" placeholder="Optional exact match, scored locally">
+              </label>
             </div>
             <label class="cli-check" id="cliThird" hidden>
               <input type="checkbox" id="cliTriple"> Include Optimized · 3 fresh calls
@@ -161,7 +172,7 @@
               </div>
             </div>
             <p class="note" id="codexDisclosure"><strong id="cliHint"></strong>
-              Prompts and code may reach your CLI provider. Each provider call counts toward usage.</p>
+              <span id="cliProvider">Prompts and code may reach your CLI provider. Each provider call counts toward usage.</span></p>
             <div class="cli-actions">
               <button id="codexPreview" class="secondary" title="Review matching excerpts locally without running Codex" disabled>
                 <i data-i="database"></i>Preview context
@@ -184,6 +195,22 @@
         <p id="codexStatus" role="status" hidden></p>
         <article id="codexContext" class="spaced" hidden></article>
         <article id="codexResult" class="spaced" hidden></article>
+        <article id="routingPanel" class="spaced">
+          <div class="between">
+            <h2><i data-i="git-fork"></i>Task routing</h2>
+            <div class="route-exports">
+              <select id="routeStudy" aria-label="Routing comparison group" hidden></select>
+              <a class="secondary" href="/api/codex-routes.csv" download="EcoAgent-routing.csv">
+                <i data-i="download"></i>Routing CSV
+              </a>
+            </div>
+          </div>
+          <div id="routingStats"></div>
+          <details id="routingDetails" hidden>
+            <summary>Recent routing decisions</summary>
+            <div id="routingHistory"></div>
+          </details>
+        </article>
         <article id="codexOptimization" class="spaced">
           <div class="between">
             <h2><i data-i="zap"></i>Optimization results</h2>
