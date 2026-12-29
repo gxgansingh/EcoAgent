@@ -1,0 +1,19 @@
+study,task,name,initial,final,retry_reason,baseline_input,baseline_cached,baseline_output,baseline_tokens,routed_input,routed_cached,routed_output,routed_tokens,codex_saved,qwen_input,qwen_output,baseline_correct,routed_correct
+initial,1,HTTP constant,small,small,,14644,11392,5,14649,0,0,0,0,14649,85,3,1,1
+initial,2,Python built-in,small,small,,14655,11392,5,14660,0,0,0,0,14660,96,1,1,1
+initial,3,Package filename,small,large,Low local token confidence,14645,11392,36,14681,0,0,0,0,14681,168,6,1,1
+initial,4,Energy flag,large,large,,14951,11392,6,14957,0,0,0,0,14957,398,2,1,1
+initial,5,Output budget,large,large,,14880,11392,6,14886,0,0,0,0,14886,321,2,1,1
+initial,6,Sequence trace,large,large,,14665,11392,16,14681,0,0,0,0,14681,105,2,1,1
+initial,7,String trace,large,large,,14662,11392,23,14685,0,0,0,0,14685,99,2,1,0
+initial,8,Cross-file check,codex,codex,,15091,11392,6,15097,15091,11392,6,15097,0,0,0,1,1
+initial,9,Closure debugging,codex,codex,,14670,11392,22,14692,14670,11392,26,14696,-4,0,0,1,1
+revised,1,HTTP constant,small,small,,14644,11392,5,14649,0,0,0,0,14649,85,3,1,1
+revised,2,Python built-in,small,small,,14655,11392,5,14660,0,0,0,0,14660,96,1,1,1
+revised,3,Package filename,small,large,Low local token confidence,14645,11392,39,14684,0,0,0,0,14684,168,6,1,1
+revised,4,Energy flag,large,large,,14951,11392,6,14957,0,0,0,0,14957,398,2,1,1
+revised,5,Output budget,large,large,,14880,11392,6,14886,0,0,0,0,14886,321,2,1,1
+revised,6,Sequence trace,large,large,,14665,11392,16,14681,0,0,0,0,14681,105,2,1,1
+revised,7,String trace,large,codex,Answer disagrees with a static Python trace,14662,11392,18,14680,14662,11392,20,14682,-2,99,2,1,1
+revised,8,Cross-file check,codex,codex,,15091,11392,29,15120,15091,11392,6,15097,23,0,0,1,1
+revised,9,Closure debugging,codex,codex,,14670,11392,25,14695,14670,11392,15,14685,10,0,0,1,1
