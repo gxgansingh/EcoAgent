@@ -31,7 +31,8 @@ FIELDS = (
     "total_tokens",
 )
 TIMEOUT = 600
-ROUTE_MODES = ("route", "local-only", "compare-route")
+SCORED_MODES = ("compare-route", "compare-adaptive")
+ROUTE_MODES = ("route", "local-only", "adaptive", *SCORED_MODES)
 MODES = ("standard", "preview", "rag", "compare", "optimize", "fresh", "compare-optimized", *ROUTE_MODES)
 CONTEXT_FIELDS = ("mode", "pair_id", "excerpts", "context_chars", "paired")
 RUN_QUERY = """SELECT r.*, c.mode,c.pair_id,c.excerpts,c.context_chars,c.paired,
@@ -167,6 +168,15 @@ def _database():
         provider_id TEXT REFERENCES codex_runs(id), baseline_id TEXT REFERENCES codex_runs(id),
         provider_tokens INTEGER NOT NULL, baseline_tokens INTEGER, correct INTEGER, baseline_correct INTEGER,
         duration_ms INTEGER NOT NULL)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS codex_adaptive (
+        route_id TEXT PRIMARY KEY REFERENCES codex_routes(id),
+        family TEXT NOT NULL, default_model TEXT NOT NULL, fixed TEXT)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS codex_calibration (
+        id INTEGER PRIMARY KEY CHECK(id=1), timestamp TEXT NOT NULL, results TEXT NOT NULL)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS codex_studies (
+        batch TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, history TEXT NOT NULL, size INTEGER NOT NULL)""")
+    db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS codex_holdout_task ON codex_routes(batch,task)
+                  WHERE batch IS NOT NULL AND policy='compare-adaptive'""")
     return db
 
 
@@ -638,10 +648,16 @@ def run_codex(
 
 
 def cli(args):
-    if args.command == "codex-route-bench":
-        from .hybrid import benchmark
+    if args.command in ("codex-route-bench", "codex-calibrate"):
+        from .hybrid import benchmark, calibrate
 
-        print(encode(benchmark(lambda message: print(message, file=sys.stderr, flush=True))))
+        def progress(message):
+            print(message, file=sys.stderr, flush=True)
+
+        if args.command == "codex-calibrate":
+            print(encode(calibrate(progress)))
+        else:
+            print(encode(benchmark(progress, held_out=args.adaptive, resume=args.resume)))
         return
     if args.command == "codex-routes":
         from .hybrid import routes_csv
