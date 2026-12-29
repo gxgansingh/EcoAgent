@@ -12,18 +12,18 @@ import tempfile
 import threading
 import time
 import uuid
-from contextlib import closing, nullcontext
+from contextlib import closing, contextmanager, nullcontext
 from pathlib import Path
 
 import httpx
 
-from . import codex
+from . import adaptive, codex
 from .agent import verify
 from .arithmetic import final_number, literal_result
 from .codebase import SENSITIVE, check_stop, retrieve, snapshot
 from .inference import HIDDEN, Engine, chat
 from .optimization import prepare
-from .settings import ROOT, Invalid, encode, load, now, redact, unsafe
+from .settings import ROOT, Invalid, encode, fingerprint, now, redact, sha256, unsafe
 
 NAMES = {"small": "Qwen 0.6B", "large": "Qwen 4B", "codex": "Codex"}
 ACTION = re.compile(
@@ -53,7 +53,7 @@ SYSTEM = (
 
 def validate_reference(mode, expected):
     if expected is not None and (
-        mode != "compare-route"
+        mode not in codex.SCORED_MODES
         or not isinstance(expected, str)
         or not expected.strip()
         or len(expected) > 1000
@@ -227,24 +227,23 @@ def _provider(text, options, context, variant):
     return codex._single(text, **options, metadata=meta)
 
 
-def route(prompt, mode, options, engine, expected, progress, *, batch=None, task=None):
-    validate_reference(mode, expected)
-    write = options["write"]
-    compare = mode == "compare-route"
-    cancel = options["cancel"]
-    check_stop(cancel)
-    if engine is False and mode in ("compare-route", "local-only"):
-        raise Invalid("Wait for the local models to be ready before running this mode.")
-    if write and mode != "route":
-        raise Invalid("Routing comparisons and local-only requests must be read-only.")
-    private = bool(SENSITIVE.search(prompt) or redact(prompt) != prompt or unsafe(prompt))
-    if private and (compare or write):
-        raise Invalid("Sensitive prompts cannot be compared or forwarded by automatic routing.")
-    restricted = private or mode == "local-only"
-    root = options["directory"]
-    if not Path(root).is_dir():
-        raise Invalid("Choose an existing working directory.")
-    started = time.monotonic()
+def task_family(prompt, default, info):
+    if default == "codex":
+        return "tools"
+    if info:
+        return "source"
+    if literal_result(prompt) is not None:
+        return "math"
+    if "print(" in prompt and "\n" in prompt:
+        return "literal" if sequence_output(prompt) is not None else "trace"
+    if default == "small" and re.search(
+        r"\b(python|sql|javascript|keyword|built-in|html|css)\b", prompt, re.IGNORECASE
+    ):
+        return "syntax"
+    return "fact" if default == "small" else "reason"
+
+
+def _prepare_task(prompt, root, engine, cancel, progress, write=False):
     info = evidence = digest = None
     if (
         not write
@@ -256,9 +255,40 @@ def route(prompt, mode, options, engine, expected, progress, *, batch=None, task
     text, compression = prepare(prompt, info or {"matches": []}, evidence or "")
     if compression["supplied_only"]:
         info = evidence = None
+    default, reason = decide(prompt, info, write)
+    return text, info, evidence, digest, default, reason, task_family(prompt, default, info)
+
+
+def route(prompt, mode, options, engine, expected, progress, *, batch=None, task=None, profile=None):
+    validate_reference(mode, expected)
+    write = options["write"]
+    compare = mode in codex.SCORED_MODES
+    learn = mode in ("adaptive", "compare-adaptive")
+    cancel = options["cancel"]
+    check_stop(cancel)
+    if engine is False and (compare or mode == "local-only"):
+        raise Invalid("Wait for the local models to be ready before running this mode.")
+    if write and mode not in ("route", "adaptive"):
+        raise Invalid("Routing comparisons and local-only requests must be read-only.")
+    private = bool(SENSITIVE.search(prompt) or redact(prompt) != prompt or unsafe(prompt))
+    if private and (compare or write):
+        raise Invalid("Sensitive prompts cannot be compared or forwarded by automatic routing.")
+    restricted = private or mode == "local-only"
+    root = options["directory"]
+    if not Path(root).is_dir():
+        raise Invalid("Choose an existing working directory.")
+    started = time.monotonic()
+    text, info, evidence, digest, default, why, family = _prepare_task(
+        prompt, root, engine, cancel, progress, write
+    )
     if compare and not digest:
         digest = snapshot(root, cancel)
-    initial, why = decide(prompt, info, write)
+    initial = default
+    if learn:
+        if profile is None:
+            with closing(codex._database()) as db:
+                profile = adaptive.history(db)
+        initial, why = adaptive.choose(default, why, family, profile, restricted)
     if restricted and initial == "codex":
         raise Invalid(
             "This task needs Codex, but provider access is blocked. No provider call was made."
@@ -272,38 +302,62 @@ def route(prompt, mode, options, engine, expected, progress, *, batch=None, task
             return baseline
         if snapshot(root, cancel) != digest:
             raise Invalid("Indexed source changed during the baseline. Comparison skipped.")
-    attempts = []
+    # Match identical calls across the two policies within ONE held-out task only.
+    # The independent Codex-only baseline is never a candidate for reuse.
+    observed = {}
     provider = None
-    final = initial
-    while True:
+
+    def resolve(first):
+        nonlocal provider
+        attempts = []
+        key = first
+        while key != "codex":
+            check_stop(cancel)
+            if key not in observed:
+                progress("Routing to " + NAMES[key] + "…")
+                observed[key] = _local(key, text, prompt, evidence, engine, cancel)
+            answer, entry = observed[key]
+            attempts.append(entry)
+            if not entry["issue"]:
+                return key, attempts, answer
+            if batch and learn and entry["issue"] == "Local model unavailable":
+                raise Invalid("Missing local measurements. Resume after checking the local models.")
+            key = "large" if key == "small" and engine is not False else "codex"
         check_stop(cancel)
-        progress("Routing to " + NAMES[final] + "…")
-        if final == "codex":
-            if restricted:
-                raise Invalid("Local verification failed. Provider access is blocked.")
+        if restricted:
+            raise Invalid("Local verification failed. Provider access is blocked.")
+        if provider is None:
+            progress("Routing to Codex…")
             provider = _provider(text, options, info, "route-codex")
-            if not codex._measured(provider) or not provider["answer"].strip():
-                provider["error"] = (
-                    provider["error"] or "Incomplete Codex response. Routing metrics skipped."
-                )
-                if baseline:
-                    provider["baseline"] = baseline
-                return provider
-            answer = provider["answer"]
-            break
-        answer, entry = _local(final, text, prompt, evidence, engine, cancel)
-        attempts.append(entry)
-        if not entry["issue"]:
-            break
-        if final == "small" and engine is not False:
-            final = "large"
-        else:
-            final = "codex"
+        return key, attempts, provider["answer"]
+
+    final, attempts, answer = resolve(initial)
+    paired = batch and learn and compare
+    if paired:
+        fixed_final, fixed_attempts, fixed_answer = resolve(default)
+    if provider and (not codex._measured(provider) or not provider["answer"].strip()):
+        provider["error"] = provider["error"] or "Incomplete Codex response. Routing metrics skipped."
+        if baseline:
+            provider["baseline"] = baseline
+        return provider
     check_stop(cancel)
     if compare and snapshot(root, cancel) != digest:
         raise Invalid("Indexed source changed. The calls remain in usage history. Comparison skipped.")
     original = baseline["run"] if baseline else None
-    remote = provider["run"] if provider else None
+    remote = provider["run"] if final == "codex" else None
+    fixed = None
+    if paired:
+        other = provider["run"] if fixed_final == "codex" else None
+        fixed = {
+            "initial": default,
+            "final": fixed_final,
+            "attempts": fixed_attempts,
+            "local_input": sum(a["input"] for a in fixed_attempts),
+            "local_output": sum(a["output"] for a in fixed_attempts),
+            "provider_id": other["id"] if other else None,
+            "provider_tokens": other["total_tokens"] if other else 0,
+            "correct": matches(fixed_answer, expected),
+        }
     row = {
         "id": str(uuid.uuid4()),
         "timestamp": now(),
@@ -328,7 +382,7 @@ def route(prompt, mode, options, engine, expected, progress, *, batch=None, task
         "duration_ms": round(1000 * (time.monotonic() - started)),
     }
     result = {"routing": row, "answer": answer, "error": None}
-    if provider:
+    if remote:
         result["run"] = remote
     if info:
         result["context"] = info
@@ -341,8 +395,13 @@ def route(prompt, mode, options, engine, expected, progress, *, batch=None, task
                 f"INSERT INTO codex_routes ({','.join(row)}) VALUES ({','.join('?' for _ in row)})",
                 tuple((row | {"attempts": encode(attempts)}).values()),
             )
+            db.execute(
+                "INSERT INTO codex_adaptive VALUES (?,?,?,?)",
+                (row["id"], family, default, encode(fixed) if fixed else None),
+            )
     except (OSError, sqlite3.Error):
         result["error"] = "Routing metrics could not be saved."
+    row.update(family=family, default_model=default, fixed=fixed)
     return result
 
 
@@ -375,39 +434,81 @@ def summarize(rows):
     }
 
 
+def _paired_summary(rows):
+    fixed = [r | r["fixed"] for r in rows]
+    # A fallback can be common to both policies. Count its real provider call only once.
+    unique = [
+        r["baseline_tokens"] + max(r["provider_tokens"], f["provider_tokens"])
+        for r, f in zip(rows, fixed)
+    ]
+    return {
+        "fixed": summarize(fixed),
+        "changes": sum(r["initial"] != r["default_model"] for r in rows),
+        "used": sum(unique),
+        "calls": sum(1 + int(bool(r["provider_id"] or f["provider_id"])) for r, f in zip(rows, fixed)),
+    }
+
+
 def routing_report(db):
     records = db.execute("""SELECT batch,timestamp,initial,final,local_input,local_output,provider_tokens,
         baseline_tokens,correct,baseline_correct FROM codex_routes ORDER BY rowid DESC""").fetchall()
-    studies = {}
+    groups = {}
     for row in records:
         if row["batch"]:
-            studies.setdefault(row["batch"], []).append(row)
-    summaries = [
-        {"id": key, "timestamp": rows[-1]["timestamp"], "summary": summarize(rows)}
-        for key, rows in list(studies.items())[:10]
-    ]
-    recent = [
-        dict(row) for row in db.execute("SELECT * FROM codex_routes ORDER BY rowid DESC LIMIT 100")
-    ]
+            groups.setdefault(row["batch"], []).append(row)
+    summaries = []
+    recent = [_decode(row) for row in db.execute(ROUTE_QUERY + " ORDER BY r.rowid DESC LIMIT 100")]
     labels = {}
-    if studies:
-        try:
-            labels = {i: case[0] for i, case in enumerate(load(ROOT / "data/codex-routing.json"), 1)}
-        except (OSError, ValueError, TypeError, KeyError, IndexError):
-            pass
+    for key, rows in list(groups.items())[:10]:
+        study = {"id": key, "timestamp": rows[-1]["timestamp"], "summary": summarize(rows)}
+        frozen = db.execute("SELECT * FROM codex_studies WHERE batch=?", (key,)).fetchone()
+        suite = "holdout" if frozen else "routing"
+        if suite not in labels:
+            try:
+                labels[suite] = {i: case[0] for i, case in enumerate(adaptive.cases(suite), 1)}
+            except (OSError, ValueError, TypeError, KeyError, IndexError):
+                labels[suite] = {}
+        detail = [
+            _decode(row) for row in db.execute(ROUTE_QUERY + " WHERE r.batch=? ORDER BY r.task", (key,))
+        ]
+        if frozen:
+            study.update(
+                history=json.loads(frozen["history"]), size=frozen["size"], **_paired_summary(detail)
+            )
+        for row in detail:
+            row["label"] = labels[suite].get(row["task"])
+        study["rows"] = detail
+        summaries.append(study)
     for row in recent:
-        row["attempts"] = json.loads(row["attempts"])
-        row["label"] = labels.get(row["task"])
-    return {"summary": summarize(records), "recent": recent, "studies": summaries}
+        suite = "holdout" if row["fixed"] else "routing"
+        row["label"] = labels.get(suite, {}).get(row["task"])
+    return {
+        "summary": summarize(records),
+        "recent": recent,
+        "studies": summaries,
+        "history": adaptive.history(db),
+        "families": adaptive.FAMILIES,
+    }
 
 
 def routes_csv():
     stream = io.StringIO(newline="")
     writer = csv.writer(stream)
     with closing(codex._database()) as db:
-        cursor = db.execute("SELECT * FROM codex_routes ORDER BY rowid DESC")
-        writer.writerow(col[0] for col in cursor.description)
-        writer.writerows(cursor)
+        cursor = db.execute(ROUTE_QUERY + " ORDER BY r.rowid DESC")
+        fields = (
+            "initial",
+            "final",
+            "local_input",
+            "local_output",
+            "provider_id",
+            "provider_tokens",
+            "correct",
+        )
+        writer.writerow([col[0] for col in cursor.description[:-1]] + ["fixed_" + k for k in fields])
+        for row in cursor:
+            fixed = json.loads(row["fixed"]) if row["fixed"] else {}
+            writer.writerow([*row[:-1], *(fixed.get(k) for k in fields)])
     return stream.getvalue()
 
 
@@ -427,41 +528,129 @@ def describe(row):
     return "\n".join(summary)
 
 
-def benchmark(progress):
-    """The temporary checkout contains only source files, never the test cases or answer key."""
-    cases = load(ROOT / "data/codex-routing.json")
-    if not codex.executable():
-        raise Invalid("Install Codex CLI before starting a routing study.")
-    for _, prompt, reference in cases:
-        codex.validate_prompt(prompt)
-        validate_reference("compare-route", reference)
-    batch = str(uuid.uuid4())
-    rows = []
+SOURCES = ("routing.py", "agent.py", "energy.py")
+
+
+@contextmanager
+def _checkout():
+    """Only the source fixtures are visible in the temporary Git checkout."""
     with tempfile.TemporaryDirectory(prefix="ecoagent-routing-") as tmp:
         root = Path(tmp)
         (root / "ecoagent").mkdir()
-        for name in ("routing.py", "agent.py", "energy.py"):
+        for name in SOURCES:
             path = ROOT / "ecoagent" / name
             if path.resolve() != path:
                 raise Invalid("Unexpected benchmark source link.")
             shutil.copyfile(path, root / "ecoagent" / name)
         subprocess.run(["git", "init", "--quiet", str(root)], check=True, creationflags=HIDDEN)
-        options = {
-            "directory": root,
-            "source": "terminal",
-            "cancel": threading.Event(),
-            "timeout": codex.TIMEOUT,
-            "write": False,
-        }
-        with Engine(progress) as engine:
-            for i, (name, prompt, reference) in enumerate(cases, 1):
+        yield root
+
+
+def calibrate(progress):
+    """Replace the previous local calibration only after both models finish every case."""
+    results = []
+    tasks = adaptive.cases("calibration")
+    cancel = threading.Event()
+    with _checkout() as root, Engine(progress) as engine:
+        for i, (name, prompt, expected) in enumerate(tasks, 1):
+            progress(f"{i}/{len(tasks)} · {name}")
+            text, _, evidence, _, _, _, family = _prepare_task(prompt, root, engine, cancel, progress)
+            if family == "tools":
+                raise Invalid("A calibration task requires external tools.")
+            record = {"family": family}
+            for key in adaptive.LOCAL:
+                answer, entry = _local(key, text, prompt, evidence, engine, cancel)
+                if not entry["input"] or entry["output"] is None:
+                    raise Invalid("Missing local measurement. Previous calibration retained.")
+                entry["passed"] = not entry["issue"] and matches(answer, expected)
+                record[key] = entry
+            results.append(record)
+    with closing(codex._database()) as db, db:
+        db.execute("INSERT OR REPLACE INTO codex_calibration VALUES (1,?,?)", (now(), encode(results)))
+        return {"history": adaptive.history(db), "results": results}
+
+
+ROUTE_QUERY = """SELECT r.*, a.family, a.default_model, a.fixed FROM codex_routes r
+                 LEFT JOIN codex_adaptive a ON a.route_id=r.id"""
+
+
+def _decode(record):
+    row = dict(record)
+    row["attempts"] = json.loads(row["attempts"])
+    row["fixed"] = json.loads(row["fixed"]) if row["fixed"] else None
+    return row
+
+
+def _freeze(cases, batch, resume):
+    known = {q.casefold().strip() for s in ("routing", "calibration") for _, q, _ in adaptive.cases(s)}
+    for _, prompt, _ in cases:
+        key = prompt.casefold().strip()
+        if key in known:
+            raise Invalid("Held-out questions must be unique and separate from calibration.")
+        known.add(key)
+    version = fingerprint([adaptive.VERSION, cases, [sha256(ROOT / "ecoagent" / f) for f in SOURCES]])
+    with closing(codex._database()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        if resume:
+            record = db.execute("SELECT * FROM codex_studies WHERE batch=?", (batch,)).fetchone()
+            if not record or record["fingerprint"] != version:
+                raise Invalid("Unknown adaptive batch or changed study inputs.")
+            saved = db.execute(ROUTE_QUERY + " WHERE r.batch=? ORDER BY r.task", (batch,))
+            rows = [_decode(row) for row in saved]
+            if [r["task"] for r in rows] != list(range(1, len(rows) + 1)):
+                raise Invalid("This study has inconsistent task history.")
+            return json.loads(record["history"]), rows
+        profile = adaptive.history(db)
+        db.execute(
+            "INSERT INTO codex_studies VALUES(?,?,?,?)", (batch, version, encode(profile), len(cases))
+        )
+        return profile, []
+
+
+def benchmark(progress, *, held_out=False, resume=None):
+    if resume and not held_out:
+        raise Invalid("Use --adaptive with --resume.")
+    cases = adaptive.cases("holdout" if held_out else "routing")
+    if not codex.executable():
+        raise Invalid("Install Codex CLI before starting a routing study.")
+    for _, prompt, reference in cases:
+        codex.validate_prompt(prompt)
+        validate_reference("compare-route", reference)
+    batch = resume or str(uuid.uuid4())
+    profile, rows = _freeze(cases, batch, resume) if held_out else (None, [])
+    mode = "compare-adaptive" if held_out else "compare-route"
+    if held_out:
+        progress(
+            f"Frozen study · {batch} · {len(rows)} complete. Resume with --adaptive --resume {batch}"
+        )
+    if len(rows) < len(cases):
+        with _checkout() as root, Engine(progress) as engine:
+            options = {
+                "directory": root,
+                "source": "terminal",
+                "cancel": threading.Event(),
+                "timeout": codex.TIMEOUT,
+                "write": False,
+            }
+            for i, (name, prompt, reference) in enumerate(cases[len(rows) :], len(rows) + 1):
                 progress(f"{i}/{len(cases)} · {name}")
                 result = route(
-                    prompt, "compare-route", options, engine, reference, progress, batch=batch, task=i
+                    prompt,
+                    mode,
+                    options,
+                    engine,
+                    reference,
+                    progress,
+                    batch=batch,
+                    task=i,
+                    profile=profile,
                 )
                 if result["error"]:
                     raise Invalid(result["error"])
                 row = result["routing"]
                 progress(describe(row))
                 rows.append(row)
-    return {"batch": batch, "summary": summarize(rows), "rows": rows}
+    result = {"batch": batch, "summary": summarize(rows), "rows": rows}
+    if profile:
+        result.update(history=profile, **_paired_summary(rows))
+    return result
