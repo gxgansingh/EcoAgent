@@ -31,6 +31,8 @@ Open [Codex CLI](http://127.0.0.1:4321/#codex) after starting the dashboard, or 
 | Optimized | `--optimize` | Compress the request and check for a reusable local answer. A miss starts one Codex call. |
 | Optimized with reuse unchecked | `--fresh` | Compress the request without reading or saving answers. |
 | Route → Automatic | `--route` | Choose a local Qwen model or Codex. Weak local answers can escalate to Codex. |
+| Route → Adaptive | `--adaptive` | Choose the starting model using recent verified outcomes for this type of task. |
+| Route → Compare adaptive | `--compare-adaptive` | Compare a fresh Codex call with adaptive routing. Add a reference to score the answers locally and update future routing. |
 | Route → Local only | `--local-only` | Use Qwen only. Stops if verification fails or the task requires tools. |
 | Route → Compare routing | `--compare-route` | A fresh Codex baseline and an independent routed attempt use one or two provider calls. Add a reference for local exact-match scoring. |
 | Compare | `--compare` | Two fresh read-only runs use the same task and working directory. Both count toward account usage. |
@@ -55,6 +57,20 @@ Open **Codex CLI → Route**. Use **Automatic** for short questions on Qwen 0.6B
 The latest nine-task study used **44,464 routed Codex tokens** versus **133,012 for Codex alone**. Each matched 9/9 references. Qwen consumed 1,290 local tokens. The first study scored 8/9 before a verification change. The [report](docs/CODEX-ROUTING.md) covers both runs, the small sample and how to reproduce them.
 
 Use **Routing CSV** for task-level counts and decisions. The ordinary Codex export includes provider calls only. Routing uses prompt compression and source retrieval when relevant. It bypasses saved answers so comparisons measure model selection. The optional `--expected` value is scored locally after both answers arrive. Avoid sensitive references in shell history.
+
+## Adaptive task routing
+
+On 40 held-out questions, the adaptive router matched **38/40 references** while using **44.8% fewer Codex tokens** than Codex alone. Codex matched 40/40, while fixed routing matched 23/40 and used 79.6% fewer Codex tokens. Both adaptive misses were local code lookups.
+
+Use **Codex CLI → Route → Adaptive**. For a new installation, calibrate both Qwen models locally with 30 short tasks. Calibration uses no Codex tokens. New scored comparisons then update the local performance history. Select **Automatic** to keep using the original rules or **Local only** to block provider calls.
+
+```powershell
+.\ecoagent.cmd codex-calibrate
+.\ecoagent.cmd codex --adaptive "What is the default port for SMTP?"
+.\ecoagent.cmd codex --compare-adaptive --expected "25" "What is the default SMTP port? Reply with only the integer."
+```
+
+**Task routing** shows the live profile or the frozen history used by a selected study. Expand a model path to see why a task escalated. Each adaptive study compares Codex alone, fixed routing and adaptive routing. The [held-out report](docs/CODEX-ADAPTIVE.md) and [per-task measurements](docs/CODEX-ADAPTIVE.csv) include the recorded results. To run the 40-task test again, use `.\ecoagent.cmd codex-route-bench --adaptive`. This consumes **40–80 real Codex calls**. Resume an interrupted study with the printed batch ID and `--adaptive --resume <batch>`.
 
 ## Python benchmark results
 
