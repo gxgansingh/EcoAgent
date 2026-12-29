@@ -1,0 +1,36 @@
+[
+  ["Created", "Which HTTP status code means Created? Reply with only the integer.", "201"],
+  ["Byte", "How many bits are in a byte? Reply with only the integer.", "8"],
+  ["IPv4", "How many bits are in an IPv4 address? Reply with only the integer.", "32"],
+  ["HTTP", "What is the default TCP port number for HTTP? Reply with only the integer.", "80"],
+  ["Queue", "Which three or four letter acronym describes a standard queue's removal order? Reply with only the uppercase acronym.", "FIFO"],
+  ["Radix", "What is the base of the octal numeral system? Reply with only the integer.", "8"],
+
+  ["Function", "Which Python keyword starts a regular function definition? Reply with only the keyword.", "def"],
+  ["Minimum", "Which Python built-in gives the smallest item in an iterable? Reply with only the function name.", "min"],
+  ["Selection", "Which SQL keyword introduces a row filter before grouping? Reply with only the uppercase keyword.", "WHERE"],
+  ["Unique values", "Which Python built-in mutable collection stores distinct elements without keys? Reply with only the lowercase type name.", "set"],
+  ["Exit loop", "Which Python keyword exits the nearest loop immediately? Reply with only the keyword.", "break"],
+  ["Ordering", "Which Python built-in produces a new ordered list from an iterable? Reply with only the function name.", "sorted"],
+
+  ["Middle", "What does this Python code print? Reply with only the integer.\nx = [10, 24, 11]\nprint(x[1])", "24"],
+  ["Size", "What does this Python code print? Reply with only the integer.\nprint(len('saffron'))", "7"],
+  ["Smallest", "What does this Python code print? Reply with only the integer.\nprint(min([12, 7, 6, 28]))", "6"],
+  ["Sum", "What does this Python code print? Reply with only the integer.\nprint(sum([5, 1, 3]))", "9"],
+  ["Last", "What does this Python code print? Reply with only the word.\nprint(sorted(['plum', 'lime', 'pear'])[-1])", "plum"],
+  ["Reverse index", "What does this Python code print? Reply with only the character.\nword = 'spring'\nprint(word[-3])", "i"],
+
+  ["Slicing", "What does this Python code print? Reply with only the word.\nprint('waterfall'[2:6])", "terf"],
+  ["Mapping", "What does this Python code print? Reply with only the integer.\nd = {'l': 6}\nprint(d.get('m', 2))", "2"],
+  ["Count", "What does this Python code print? Reply with only the integer.\nprint('banana'.count('a'))", "3"],
+  ["Comprehension", "What does this Python code print? Reply with only the integer.\nprint(sum(k*k for k in range(4)))", "14"],
+  ["Division", "What does this Python code print? Reply with only the integer.\nprint(-7 // 3)", "-3"],
+  ["Copies", "What does this Python code print? Reply with only the integer.\na = [1,2]\nb = a[:]\na.append(3)\nprint(len(b))", "2"],
+
+  ["Net energy", "In ecoagent/energy.py, what string does corrected set as the accounting mode? Reply with only the word.", "net"],
+  ["Meter", "In ecoagent/energy.py, which class extends ExitStack? Reply with only the identifier.", "Meter"],
+  ["Character count", "In ecoagent/routing.py, which dictionary key in analyze stores len(query)? Reply with only the key.", "length"],
+  ["Classifier", "In ecoagent/routing.py, which string does simple_route return when the task kind is knowledge? Reply with only the word.", "rag"],
+  ["Request id", "In ecoagent/agent.py, what function builds the initial row with a UUID? Reply with only the function name.", "base_row"],
+  ["Uncertainty", "In ecoagent/agent.py, what does verify return when every condition is false? Reply with only the Python constant.", "None"]
+]
