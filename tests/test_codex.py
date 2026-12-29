@@ -204,6 +204,10 @@ class Integration(IsolatedAsyncioTestCase):
                 {"query": "x", "mode": "compare", "write": True},
                 {"query": "x", "mode": "preview", "cd": "/"},
                 {"query": "x", "mode": ["rag"]},
+                {"query": "x", "mode": "route", "write": True},
+                {"query": "x", "mode": "local-only", "cd": "/"},
+                {"query": "x", "mode": "compare-route", "expected": ["x"]},
+                {"query": "x", "mode": "route", "expected": "x"},
             ]:
                 self.assertEqual((await client.post(url, json=value)).status_code, 400)
             other = await client.post(url, json={"query": "x"}, headers={"Origin": "http://other.test"})
