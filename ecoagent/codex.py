@@ -31,7 +31,8 @@ FIELDS = (
     "total_tokens",
 )
 TIMEOUT = 600
-MODES = ("standard", "preview", "rag", "compare", "optimize", "fresh", "compare-optimized")
+ROUTE_MODES = ("route", "local-only", "compare-route")
+MODES = ("standard", "preview", "rag", "compare", "optimize", "fresh", "compare-optimized", *ROUTE_MODES)
 CONTEXT_FIELDS = ("mode", "pair_id", "excerpts", "context_chars", "paired")
 RUN_QUERY = """SELECT r.*, c.mode,c.pair_id,c.excerpts,c.context_chars,c.paired,
     o.original_chars, o.sent_chars, o.cache_status,
@@ -159,6 +160,13 @@ def _database():
     db.execute("""CREATE TABLE IF NOT EXISTS codex_cache_hits (
         id TEXT PRIMARY KEY, timestamp TEXT NOT NULL, source TEXT NOT NULL,
         run_id TEXT REFERENCES codex_runs(id), kind TEXT NOT NULL, similarity REAL)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS codex_routes (
+        id TEXT PRIMARY KEY, timestamp TEXT NOT NULL, source TEXT NOT NULL,
+        batch TEXT, task INTEGER, policy TEXT NOT NULL, initial TEXT NOT NULL, final TEXT NOT NULL,
+        reason TEXT NOT NULL, attempts TEXT NOT NULL, local_input INTEGER, local_output INTEGER,
+        provider_id TEXT REFERENCES codex_runs(id), baseline_id TEXT REFERENCES codex_runs(id),
+        provider_tokens INTEGER NOT NULL, baseline_tokens INTEGER, correct INTEGER, baseline_correct INTEGER,
+        duration_ms INTEGER NOT NULL)""")
     return db
 
 
@@ -312,6 +320,8 @@ def cache_result(hit, source, context, compression):
 
 
 def usage_report():
+    from .hybrid import routing_report
+
     with closing(_database()) as db:
         db.execute("BEGIN")
         totals = dict(
@@ -333,12 +343,14 @@ def usage_report():
         ]
         paired = comparisons(db)
         optimized = optimizations(db)
+        routing = routing_report(db)
     return {
         "installed": bool(executable()),
         "totals": totals,
         "rows": rows,
         "comparisons": paired,
         "optimization": optimized,
+        "routing": routing,
     }
 
 
@@ -485,6 +497,8 @@ def run_codex(
     mode="standard",
     progress=lambda message: None,
     encoder=None,
+    engine=None,
+    expected=None,
 ):
     prompt = validate_prompt(prompt)
     if mode not in MODES or (write and mode in ("preview", "compare", "compare-optimized")):
@@ -497,6 +511,12 @@ def run_codex(
         "cancel": cancel,
         "timeout": timeout,
     }
+    if mode in ROUTE_MODES:
+        from .hybrid import route
+
+        return route(prompt, mode, options, engine, expected, progress)
+    if expected is not None:
+        raise Invalid("Reference answers are supported only for routing comparisons.")
     if mode == "standard":
         return _single(prompt, **options)
 
@@ -618,6 +638,16 @@ def run_codex(
 
 
 def cli(args):
+    if args.command == "codex-route-bench":
+        from .hybrid import benchmark
+
+        print(encode(benchmark(lambda message: print(message, file=sys.stderr, flush=True))))
+        return
+    if args.command == "codex-routes":
+        from .hybrid import routes_csv
+
+        sys.stdout.write(routes_csv().replace("\r\n", "\n"))
+        return
     if args.command == "codex-cache-clear":
         from .optimization import clear_cache
 
@@ -640,11 +670,21 @@ def cli(args):
         directory=args.cd,
         write=args.write,
         mode=args.mode,
+        expected=args.expected,
         progress=lambda msg: print(msg, file=sys.stderr) if not args.json else None,
     )
     row = result.get("run")
     if args.json:
         print(encode(result))
+    elif "routing" in result:
+        from .hybrid import describe
+
+        if result.get("baseline"):
+            print("Codex baseline\n" + result["baseline"]["answer"] + "\n\nRouted answer")
+        print(result["answer"])
+        print(describe(result["routing"]), file=sys.stderr)
+        if result["error"]:
+            print(result["error"], file=sys.stderr)
     else:
         if compression := result.get("compression"):
             print(
@@ -707,4 +747,4 @@ def cli(args):
         if change := result.get("incremental"):
             print(f"RAG minus Optimized · {change['saved']:+,} tokens", file=sys.stderr)
     if result.get("error"):
-        raise SystemExit(130 if row["status"] == "cancelled" else 1)
+        raise SystemExit(130 if row and row["status"] == "cancelled" else 1)
