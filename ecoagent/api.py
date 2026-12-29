@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 
 from .audit import Registry
 from .benchmark import Runtime, benchmark, configure, cpu, csv_text, folder, reports, valid_id
-from .codex import MODES, run_codex, usage_csv, usage_report, validate_prompt
+from .codex import MODES, SCORED_MODES, run_codex, usage_csv, usage_report, validate_prompt
 from .data import ready, records
 from .lab import History, Lab
 from .settings import LIMITS, MODELS, PROFILES, ROOT, Invalid, Stopped, encode, load, safe_hit
@@ -255,7 +255,7 @@ def create_app(port=4321, runtime_factory=Runtime, history_factory=History, regi
             from .hybrid import validate_reference
 
             mode = values.get("mode", "standard")
-            allowed = {"query", "mode", "expected"} if mode == "compare-route" else {"query", "mode"}
+            allowed = {"query", "mode", "expected"} if mode in SCORED_MODES else {"query", "mode"}
             if set(values) - allowed or "query" not in values or mode not in MODES:
                 raise Invalid("Expected a Codex prompt and an optional supported mode.")
             validate_reference(mode, values.get("expected"))
