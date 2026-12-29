@@ -191,6 +191,10 @@ def create_app(port=4321, runtime_factory=Runtime, history_factory=History, regi
             return await asyncio.to_thread(usage_report)
         if name == "codex.csv":
             return Response(await asyncio.to_thread(usage_csv), media_type="text/csv")
+        if name == "codex-routes.csv":
+            from .hybrid import routes_csv
+
+            return Response(await asyncio.to_thread(routes_csv), media_type="text/csv")
         if name == "reports":
             return await asyncio.to_thread(dashboard_reports)
         if name == "corpus":
@@ -248,9 +252,13 @@ def create_app(port=4321, runtime_factory=Runtime, history_factory=History, regi
             return error("Not found", 404)
         lab.session.admit()
         if name == "codex":
+            from .hybrid import validate_reference
+
             mode = values.get("mode", "standard")
-            if set(values) - {"query", "mode"} or "query" not in values or mode not in MODES:
+            allowed = {"query", "mode", "expected"} if mode == "compare-route" else {"query", "mode"}
+            if set(values) - allowed or "query" not in values or mode not in MODES:
                 raise Invalid("Expected a Codex prompt and an optional supported mode.")
+            validate_reference(mode, values.get("expected"))
             config = validate_prompt(values["query"])
         else:
             config = lab.prepare(values) if name == "run" else configure(values)
@@ -277,6 +285,8 @@ def create_app(port=4321, runtime_factory=Runtime, history_factory=History, regi
                             cancel=signal,
                             mode=mode,
                             encoder=encoder,
+                            engine=app.state.rt.engine if state["ready"] else False,
+                            expected=values.get("expected"),
                             progress=lambda message: emit("phase", message),
                         ),
                     )
