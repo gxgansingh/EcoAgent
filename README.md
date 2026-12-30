@@ -13,6 +13,7 @@ Open [Codex CLI](http://127.0.0.1:4321/#codex) after starting the dashboard, or 
 .\ecoagent.cmd codex --optimize "Explain how affordable_pair checks both attempts in routing.py"
 .\ecoagent.cmd codex --fresh "Explain how affordable_pair checks both attempts in routing.py"
 .\ecoagent.cmd codex --route "Explain affordable_pair in routing.py"
+.\ecoagent.cmd codex --verified "In ecoagent/energy.py, which result key in corrected stores the original unadjusted CPU joules? Reply with only the key."
 .\ecoagent.cmd codex --local-only "What is 14 times 3?"
 .\ecoagent.cmd codex --compare-route --expected "404" "Which HTTP status code means Not Found? Reply with only the integer."
 .\ecoagent.cmd codex --compare "Explain affordable_pair in routing.py"
@@ -33,6 +34,8 @@ Open [Codex CLI](http://127.0.0.1:4321/#codex) after starting the dashboard, or 
 | Route → Automatic | `--route` | Choose a local Qwen model or Codex. Weak local answers can escalate to Codex. |
 | Route → Adaptive | `--adaptive` | Choose the starting model using recent verified outcomes for this type of task. |
 | Route → Compare adaptive | `--compare-adaptive` | Compare a fresh Codex call with adaptive routing. Add a reference to score the answers locally and update future routing. |
+| Route → Verified | `--verified` | Check supported Python lookups and expressions locally. Cross-check short factual answers on both Qwen models. Codex handles unresolved requests. |
+| Route → Compare verified | `--compare-verified` | Compare an independent Codex baseline with verified routing. Uses one or two provider calls. |
 | Route → Local only | `--local-only` | Use Qwen only. Stops if verification fails or the task requires tools. |
 | Route → Compare routing | `--compare-route` | A fresh Codex baseline and an independent routed attempt use one or two provider calls. Add a reference for local exact-match scoring. |
 | Compare | `--compare` | Two fresh read-only runs use the same task and working directory. Both count toward account usage. |
@@ -71,6 +74,21 @@ Use **Codex CLI → Route → Adaptive**. For a new installation, calibrate both
 ```
 
 **Task routing** shows the live profile or the frozen history used by a selected study. Expand a model path to see why a task escalated. Each adaptive study compares Codex alone, fixed routing and adaptive routing. The [held-out report](docs/CODEX-ADAPTIVE.md) and [per-task measurements](docs/CODEX-ADAPTIVE.csv) include the recorded results. To run the 40-task test again, use `.\ecoagent.cmd codex-route-bench --adaptive`. This consumes **40–80 real Codex calls**. Resume an interrupted study with the printed batch ID and `--adaptive --resume <batch>`.
+
+## Verified task routing
+
+On 72 new tasks, Codex alone, Phase 5 and Phase 6 each scored **72/72**. Phase 6 used **490,049 Codex tokens**, down 54.1% from Codex alone and 26.8% from Phase 5 on the same questions. Static checks handled 38 tasks. Qwen finished one and Codex answered 33. These measurements cover short, exact-answer tasks.
+
+Open **Codex CLI → Route → Verified**. The two source lookup regressions now return `grossCpuJ` and `moderate` directly from the current code. Exact source checks also apply to live Automatic, Adaptive and Local only requests. Local only continues to block all provider calls. Standard remains the default Codex mode.
+
+```powershell
+.\ecoagent.cmd codex --verified "In ecoagent/routing.py, which difficulty string does analyze assign to a choice when hard is false? Reply with only the word."
+.\ecoagent.cmd codex --compare-verified --expected "moderate" "In ecoagent/routing.py, which difficulty string does analyze assign to a choice when hard is false? Reply with only the word."
+```
+
+The [72-task report](docs/CODEX-VERIFIED.md) compares Codex alone with the original Phase 5 policy and Phase 6 on the same questions. In **Task routing**, expand **Results by task type** and **Study decisions**. **Study CSV** contains all three policies. A fresh installation can display the [published counters](docs/CODEX-VERIFIED.csv) independently of its own usage and learning history. Choose **All routed tasks** for live totals and the original routing export.
+
+Run `.\ecoagent.cmd codex-route-bench --verified` to repeat the study with your current profile. It uses **72–144 real Codex calls**. Use `--verified --resume <batch>` to continue an interrupted run. Export the counters with `.\ecoagent.cmd codex-routes --study <batch>`. The older nine-task and 40-task benchmarks retain their original policies for comparison.
 
 ## Python benchmark results
 
