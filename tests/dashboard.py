@@ -176,8 +176,24 @@ def check(browser, url):
         assert "35" not in calls.call_args.args[1]
         assert calls.call_count == 9
         assert not page.is_visible("#codexStatus")
+        page.select_option("#routeMode", "coding")
+        page.click("#sqlExample")
+        assert "pending" in page.input_value("#codingChecks")
+        assert not page.is_visible("#codexPreview")
+        page.fill("#codingChecks", "{")
+        page.click("#codexRun")
+        page.wait_for_selector("#codexStatus:has-text('valid JSON')")
+        assert calls.call_count == 9
+        page.select_option("#routeMode", "compare-coding")
+        page.click("#pythonExample")
+        page.click("#codexRun")
+        page.wait_for_selector("#codexResult:has-text('Functional checks')")
+        assert "Routed Correct" in page.inner_text("#codexResult")
+        assert calls.call_count == 10
+        assert "capacity" in calls.call_args.args[1]
+        assert "cases" not in calls.call_args.args[1]
+        page.wait_for_selector("#routingStats:has-text('4/4')")
         responsive()
-        page.wait_for_selector("#codexPreview:enabled")
         page.click(".cli-options label:first-child")
         page.reload()
         page.wait_for_selector("#cliSavings .cli-delta")
