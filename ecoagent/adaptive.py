@@ -55,7 +55,8 @@ def history(db):
                 continue
             bucket = cells[family, key]
             if len(bucket) < WINDOW:
-                bucket.append(bool(row["final"] == key and row["correct"] and not attempt["issue"]))
+                success = row["final"] == key and row["correct"] and not attempt["issue"]
+                bucket.append(bool(attempt.get("passed", success)))
                 used = True
         if used:
             if row["batch"]:
