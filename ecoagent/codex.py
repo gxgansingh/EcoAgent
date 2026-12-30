@@ -31,8 +31,8 @@ FIELDS = (
     "total_tokens",
 )
 TIMEOUT = 600
-SCORED_MODES = ("compare-route", "compare-adaptive")
-ROUTE_MODES = ("route", "local-only", "adaptive", *SCORED_MODES)
+SCORED_MODES = ("compare-route", "compare-adaptive", "compare-verified")
+ROUTE_MODES = ("route", "local-only", "adaptive", "verified", *SCORED_MODES)
 MODES = ("standard", "preview", "rag", "compare", "optimize", "fresh", "compare-optimized", *ROUTE_MODES)
 CONTEXT_FIELDS = ("mode", "pair_id", "excerpts", "context_chars", "paired")
 RUN_QUERY = """SELECT r.*, c.mode,c.pair_id,c.excerpts,c.context_chars,c.paired,
@@ -177,6 +177,8 @@ def _database():
         batch TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, history TEXT NOT NULL, size INTEGER NOT NULL)""")
     db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS codex_holdout_task ON codex_routes(batch,task)
                   WHERE batch IS NOT NULL AND policy='compare-adaptive'""")
+    db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS codex_verified_task ON codex_routes(batch,task)
+                  WHERE batch IS NOT NULL AND policy='compare-verified'""")
     return db
 
 
@@ -657,12 +659,20 @@ def cli(args):
         if args.command == "codex-calibrate":
             print(encode(calibrate(progress)))
         else:
-            print(encode(benchmark(progress, held_out=args.adaptive, resume=args.resume)))
+            print(
+                encode(
+                    benchmark(
+                        progress, held_out=args.adaptive, verify_run=args.verified, resume=args.resume
+                    )
+                )
+            )
         return
     if args.command == "codex-routes":
         from .hybrid import routes_csv
+        from .study import export_study
 
-        sys.stdout.write(routes_csv().replace("\r\n", "\n"))
+        report = export_study(args.study) if args.study else routes_csv()
+        sys.stdout.write(report.replace("\r\n", "\n"))
         return
     if args.command == "codex-cache-clear":
         from .optimization import clear_cache
