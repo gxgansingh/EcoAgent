@@ -17,7 +17,7 @@ from pathlib import Path
 
 import httpx
 
-from . import adaptive, codex
+from . import adaptive, codex, verified
 from .agent import verify
 from .arithmetic import final_number, literal_result
 from .codebase import SENSITIVE, check_stop, retrieve, snapshot
@@ -25,7 +25,7 @@ from .inference import HIDDEN, Engine, chat
 from .optimization import prepare
 from .settings import ROOT, Invalid, encode, fingerprint, now, redact, sha256, unsafe
 
-NAMES = {"small": "Qwen 0.6B", "large": "Qwen 4B", "codex": "Codex"}
+NAMES = {"small": "Qwen 0.6B", "large": "Qwen 4B", "codex": "Codex", "static": "Local proof"}
 ACTION = re.compile(
     r"\b(?:implement|refactor|debug|diagnose|patch|fix|rewrite|deploy|install|migrate|generate|"
     r"execute|run|test suite|git|diff|commit|pull request|across files|architecture|multi.file|"
@@ -263,12 +263,13 @@ def route(prompt, mode, options, engine, expected, progress, *, batch=None, task
     validate_reference(mode, expected)
     write = options["write"]
     compare = mode in codex.SCORED_MODES
-    learn = mode in ("adaptive", "compare-adaptive")
+    enhanced = mode in ("verified", "compare-verified")
+    learn = enhanced or mode in ("adaptive", "compare-adaptive")
     cancel = options["cancel"]
     check_stop(cancel)
     if engine is False and (compare or mode == "local-only"):
         raise Invalid("Wait for the local models to be ready before running this mode.")
-    if write and mode not in ("route", "adaptive"):
+    if write and mode not in ("route", "adaptive", "verified"):
         raise Invalid("Routing comparisons and local-only requests must be read-only.")
     private = bool(SENSITIVE.search(prompt) or redact(prompt) != prompt or unsafe(prompt))
     if private and (compare or write):
@@ -289,6 +290,23 @@ def route(prompt, mode, options, engine, expected, progress, *, batch=None, task
             with closing(codex._database()) as db:
                 profile = adaptive.history(db)
         initial, why = adaptive.choose(default, why, family, profile, restricted)
+    previous = initial if enhanced else default
+    proof = None
+    # Keep the original benchmarks frozen. Live source lookups in older modes also
+    # benefit from exact structural evidence, including local-only requests.
+    if (
+        (enhanced or (info and not batch))
+        and not write
+        and not ACTION.search(prompt)
+        and len(set(FILE.findall(prompt))) <= 1
+    ):
+        proof = verified.proof(prompt, info, root, cancel)
+    if proof:
+        initial, why = "static", proof[1]
+    elif enhanced and info and verified.SHORT.search(prompt):
+        initial, why = "codex", "The source did not uniquely establish the requested answer."
+    elif enhanced and family in ("trace", "literal"):
+        initial, why = "codex", "This Python trace requires reasoning outside the local verifier."
     if restricted and initial == "codex":
         raise Invalid(
             "This task needs Codex, but provider access is blocked. No provider call was made."
@@ -307,10 +325,13 @@ def route(prompt, mode, options, engine, expected, progress, *, batch=None, task
     observed = {}
     provider = None
 
-    def resolve(first):
+    def resolve(first, consensus=False):
         nonlocal provider
+        if first == "static":
+            return "static", [], proof[0]
         attempts = []
         key = first
+        candidate = None
         while key != "codex":
             check_stop(cancel)
             if key not in observed:
@@ -318,11 +339,26 @@ def route(prompt, mode, options, engine, expected, progress, *, batch=None, task
                 observed[key] = _local(key, text, prompt, evidence, engine, cancel)
             answer, entry = observed[key]
             attempts.append(entry)
+            if consensus and not entry["issue"] and candidate is None:
+                candidate = answer
+                key = "large" if key == "small" else "small"
+                continue
+            if (
+                consensus
+                and candidate is not None
+                and not entry["issue"]
+                and not matches(answer, candidate)
+            ):
+                attempts[-1] = entry | {"issue": "Local answers disagree"}
+                key = "codex"
+                continue
             if not entry["issue"]:
+                if consensus:
+                    return first, attempts, candidate
                 return key, attempts, answer
             if batch and learn and entry["issue"] == "Local model unavailable":
                 raise Invalid("Missing local measurements. Resume after checking the local models.")
-            key = "large" if key == "small" and engine is not False else "codex"
+            key = "large" if not consensus and key == "small" and engine is not False else "codex"
         check_stop(cancel)
         if restricted:
             raise Invalid("Local verification failed. Provider access is blocked.")
@@ -331,25 +367,43 @@ def route(prompt, mode, options, engine, expected, progress, *, batch=None, task
             provider = _provider(text, options, info, "route-codex")
         return key, attempts, provider["answer"]
 
-    final, attempts, answer = resolve(initial)
+    consensus = (
+        enhanced
+        and initial in adaptive.LOCAL
+        and family == "fact"
+        and bool(verified.SHORT.search(prompt))
+    )
+    if consensus:
+        why += " Require both local models to agree on this short fact."
+    final, attempts, answer = resolve(initial, consensus)
     paired = batch and learn and compare
     if paired:
-        fixed_final, fixed_attempts, fixed_answer = resolve(default)
+        fixed_final, fixed_attempts, fixed_answer = resolve(previous)
     if provider and (not codex._measured(provider) or not provider["answer"].strip()):
         provider["error"] = provider["error"] or "Incomplete Codex response. Routing metrics skipped."
         if baseline:
             provider["baseline"] = baseline
         return provider
     check_stop(cancel)
-    if compare and snapshot(root, cancel) != digest:
+    if (compare or (proof and digest)) and snapshot(root, cancel) != digest:
         raise Invalid("Indexed source changed. The calls remain in usage history. Comparison skipped.")
     original = baseline["run"] if baseline else None
     remote = provider["run"] if final == "codex" else None
+    if consensus and expected is not None:
+        # Score the two local answers separately after every routing decision is complete.
+        attempts = [
+            entry
+            | {
+                "passed": not observed[entry["model"]][1]["issue"]
+                and matches(observed[entry["model"]][0], expected)
+            }
+            for entry in attempts
+        ]
     fixed = None
     if paired:
         other = provider["run"] if fixed_final == "codex" else None
         fixed = {
-            "initial": default,
+            "initial": previous,
             "final": fixed_final,
             "attempts": fixed_attempts,
             "local_input": sum(a["input"] for a in fixed_attempts),
@@ -401,7 +455,12 @@ def route(prompt, mode, options, engine, expected, progress, *, batch=None, task
             )
     except (OSError, sqlite3.Error):
         result["error"] = "Routing metrics could not be saved."
-    row.update(family=family, default_model=default, fixed=fixed)
+    row.update(
+        family=family,
+        default_model=default,
+        fixed=None if enhanced else fixed,
+        previous=fixed if enhanced else None,
+    )
     return result
 
 
@@ -435,22 +494,32 @@ def summarize(rows):
 
 
 def _paired_summary(rows):
-    fixed = [r | r["fixed"] for r in rows]
+    field = "previous" if rows[0].get("previous") else "fixed"
+    fixed = [r | r[field] for r in rows]
     # A fallback can be common to both policies. Count its real provider call only once.
     unique = [
         r["baseline_tokens"] + max(r["provider_tokens"], f["provider_tokens"])
         for r, f in zip(rows, fixed)
     ]
     return {
-        "fixed": summarize(fixed),
-        "changes": sum(r["initial"] != r["default_model"] for r in rows),
+        field: summarize(fixed),
+        "changes": sum(r["initial"] != r[field]["initial"] for r in rows),
         "used": sum(unique),
-        "calls": sum(1 + int(bool(r["provider_id"] or f["provider_id"])) for r, f in zip(rows, fixed)),
+        "calls": sum(
+            1 + int(r["final"] == "codex" or f["final"] == "codex") for r, f in zip(rows, fixed)
+        ),
     }
 
 
+def study_group(query, family):
+    # Long snippets can trigger a Codex decision but remain source questions.
+    if len(set(FILE.findall(query))) == 1:
+        return "source"
+    return "trace" if family == "literal" else family
+
+
 def routing_report(db):
-    records = db.execute("""SELECT batch,timestamp,initial,final,local_input,local_output,provider_tokens,
+    records = db.execute("""SELECT batch,policy,timestamp,initial,final,local_input,local_output,provider_tokens,
         baseline_tokens,correct,baseline_correct FROM codex_routes ORDER BY rowid DESC""").fetchall()
     groups = {}
     for row in records:
@@ -462,10 +531,14 @@ def routing_report(db):
     for key, rows in list(groups.items())[:10]:
         study = {"id": key, "timestamp": rows[-1]["timestamp"], "summary": summarize(rows)}
         frozen = db.execute("SELECT * FROM codex_studies WHERE batch=?", (key,)).fetchone()
-        suite = "holdout" if frozen else "routing"
+        suite = (
+            "verified" if rows[0]["policy"] == "compare-verified" else "holdout" if frozen else "routing"
+        )
         if suite not in labels:
             try:
-                labels[suite] = {i: case[0] for i, case in enumerate(adaptive.cases(suite), 1)}
+                labels[suite] = {
+                    i: (case[0], case[1]) for i, case in enumerate(adaptive.cases(suite), 1)
+                }
             except (OSError, ValueError, TypeError, KeyError, IndexError):
                 labels[suite] = {}
         detail = [
@@ -476,12 +549,14 @@ def routing_report(db):
                 history=json.loads(frozen["history"]), size=frozen["size"], **_paired_summary(detail)
             )
         for row in detail:
-            row["label"] = labels[suite].get(row["task"])
+            row["label"], question = labels[suite].get(row["task"], (None, ""))
+            if suite == "verified":
+                row["group"] = study_group(question, row["family"])
         study["rows"] = detail
         summaries.append(study)
     for row in recent:
-        suite = "holdout" if row["fixed"] else "routing"
-        row["label"] = labels.get(suite, {}).get(row["task"])
+        suite = "verified" if row["previous"] else "holdout" if row["fixed"] else "routing"
+        row["label"] = labels.get(suite, {}).get(row["task"], (None, ""))[0]
     return {
         "summary": summarize(records),
         "recent": recent,
@@ -505,10 +580,18 @@ def routes_csv():
             "provider_tokens",
             "correct",
         )
-        writer.writerow([col[0] for col in cursor.description[:-1]] + ["fixed_" + k for k in fields])
+        writer.writerow(
+            [col[0] for col in cursor.description[:-1]]
+            + [prefix + k for prefix in ("fixed_", "phase5_") for k in fields]
+        )
         for row in cursor:
-            fixed = json.loads(row["fixed"]) if row["fixed"] else {}
-            writer.writerow([*row[:-1], *(fixed.get(k) for k in fields)])
+            decoded = _decode(row)
+            writer.writerow(
+                [
+                    *row[:-1],
+                    *((decoded[side] or {}).get(k) for side in ("fixed", "previous") for k in fields),
+                ]
+            )
     return stream.getvalue()
 
 
@@ -577,18 +660,25 @@ ROUTE_QUERY = """SELECT r.*, a.family, a.default_model, a.fixed FROM codex_route
 def _decode(record):
     row = dict(record)
     row["attempts"] = json.loads(row["attempts"])
-    row["fixed"] = json.loads(row["fixed"]) if row["fixed"] else None
+    # The existing fixed column stores the paired comparator, tagged by study policy.
+    paired = json.loads(row["fixed"]) if row["fixed"] else None
+    new = row["policy"] == "compare-verified"
+    row["fixed"] = None if new else paired
+    row["previous"] = paired if new else None
     return row
 
 
-def _freeze(cases, batch, resume):
-    known = {q.casefold().strip() for s in ("routing", "calibration") for _, q, _ in adaptive.cases(s)}
+def _freeze(cases, batch, resume, verify_run=False):
+    suites = ("routing", "calibration", "holdout") if verify_run else ("routing", "calibration")
+    known = {" ".join(q.casefold().split()) for s in suites for _, q, _ in adaptive.cases(s)}
     for _, prompt, _ in cases:
-        key = prompt.casefold().strip()
+        key = " ".join(prompt.casefold().split())
         if key in known:
             raise Invalid("Held-out questions must be unique and separate from calibration.")
         known.add(key)
     version = fingerprint([adaptive.VERSION, cases, [sha256(ROOT / "ecoagent" / f) for f in SOURCES]])
+    if verify_run:
+        version = fingerprint([version, verified.VERSION, "verified"])
     with closing(codex._database()) as db, db:
         db.execute("BEGIN IMMEDIATE")
         if resume:
@@ -607,22 +697,22 @@ def _freeze(cases, batch, resume):
         return profile, []
 
 
-def benchmark(progress, *, held_out=False, resume=None):
+def benchmark(progress, *, held_out=False, verify_run=False, resume=None):
+    held_out = held_out or verify_run
     if resume and not held_out:
-        raise Invalid("Use --adaptive with --resume.")
-    cases = adaptive.cases("holdout" if held_out else "routing")
+        raise Invalid("Use --verified or --adaptive with --resume.")
+    cases = adaptive.cases("verified" if verify_run else "holdout" if held_out else "routing")
     if not codex.executable():
         raise Invalid("Install Codex CLI before starting a routing study.")
     for _, prompt, reference in cases:
         codex.validate_prompt(prompt)
         validate_reference("compare-route", reference)
     batch = resume or str(uuid.uuid4())
-    profile, rows = _freeze(cases, batch, resume) if held_out else (None, [])
-    mode = "compare-adaptive" if held_out else "compare-route"
+    profile, rows = _freeze(cases, batch, resume, verify_run) if held_out else (None, [])
+    mode = "compare-verified" if verify_run else "compare-adaptive" if held_out else "compare-route"
     if held_out:
-        progress(
-            f"Frozen study · {batch} · {len(rows)} complete. Resume with --adaptive --resume {batch}"
-        )
+        flag = "--verified" if verify_run else "--adaptive"
+        progress(f"Frozen study · {batch} · {len(rows)} complete. Resume with {flag} --resume {batch}")
     if len(rows) < len(cases):
         with _checkout() as root, Engine(progress) as engine:
             options = {
