@@ -34,6 +34,12 @@ The dashboard accepts one prompt field, uses a fixed working directory and reque
 
 The separate unencrypted `storage/codex.sqlite` file retains run identifiers, timestamps, source, sandbox mode, status, duration, turn counts and reported usage. The CLI's ephemeral flag limits local session persistence. Provider retention, CLI diagnostics, PowerShell history, terminal output and files you redirect remain outside EcoAgent's control. The CSV export contains metrics only. Anyone with access to the local API can submit tasks using the configured account.
 
+### Checked coding
+
+Coding modes use self-contained prompts and an empty temporary Git project for provider calls. The Python parameter names and inferred types or the SQLite table definitions become part of the prompt. Keep identifiers free of private information. The test inputs and expected answers stay in the scorer. A local failure can trigger a provider call. Compare coding always requests a separate baseline. For a strict offline session, choose **Local only** instead.
+
+The Python checker interprets a limited expression tree using explicitly supported operations. It does not execute source files, imports or user-defined functions. The SQL checker creates a separate in-memory SQLite database for each fixture. It permits one read-only query with restricted operations, functions and work limits. Neither checker establishes that arbitrary generated code is safe or correct. Inspect any answer before using it elsewhere. Unsupported expressions, incorrect row order and exhausted work limits count as failures.
+
 ## Operational boundary
 
 Use a standard user account and grant only the minimum sensor access needed. Verify both meter sources before a study. Review local documents before adding them. The input checks reduce common risks but cannot detect every misleading instruction or establish whether a generated answer is true. Benchmark exports include generated text. Review those exports before sharing if you replace the supplied datasets or knowledge files.
