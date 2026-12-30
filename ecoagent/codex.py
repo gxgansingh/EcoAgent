@@ -33,7 +33,18 @@ FIELDS = (
 TIMEOUT = 600
 SCORED_MODES = ("compare-route", "compare-adaptive", "compare-verified")
 ROUTE_MODES = ("route", "local-only", "adaptive", "verified", *SCORED_MODES)
-MODES = ("standard", "preview", "rag", "compare", "optimize", "fresh", "compare-optimized", *ROUTE_MODES)
+CODE_MODES = ("coding", "compare-coding")
+MODES = (
+    "standard",
+    "preview",
+    "rag",
+    "compare",
+    "optimize",
+    "fresh",
+    "compare-optimized",
+    *ROUTE_MODES,
+    *CODE_MODES,
+)
 CONTEXT_FIELDS = ("mode", "pair_id", "excerpts", "context_chars", "paired")
 RUN_QUERY = """SELECT r.*, c.mode,c.pair_id,c.excerpts,c.context_chars,c.paired,
     o.original_chars, o.sent_chars, o.cache_status,
@@ -179,6 +190,8 @@ def _database():
                   WHERE batch IS NOT NULL AND policy='compare-adaptive'""")
     db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS codex_verified_task ON codex_routes(batch,task)
                   WHERE batch IS NOT NULL AND policy='compare-verified'""")
+    db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS codex_coding_task ON codex_routes(batch,task)
+                  WHERE batch IS NOT NULL AND policy='compare-coding'""")
     return db
 
 
@@ -511,6 +524,7 @@ def run_codex(
     encoder=None,
     engine=None,
     expected=None,
+    checks=None,
 ):
     prompt = validate_prompt(prompt)
     if mode not in MODES or (write and mode in ("preview", "compare", "compare-optimized")):
@@ -523,12 +537,18 @@ def run_codex(
         "cancel": cancel,
         "timeout": timeout,
     }
+    if checks is not None and mode not in CODE_MODES:
+        raise Invalid("Use coding or compare-coding with functional checks.")
     if mode in ROUTE_MODES:
         from .hybrid import route
 
         return route(prompt, mode, options, engine, expected, progress)
     if expected is not None:
         raise Invalid("Reference answers are supported only for routing comparisons.")
+    if mode in CODE_MODES:
+        from .coding import run
+
+        return run(prompt, mode, options, engine, checks, progress)
     if mode == "standard":
         return _single(prompt, **options)
 
@@ -656,8 +676,14 @@ def cli(args):
         def progress(message):
             print(message, file=sys.stderr, flush=True)
 
+        if getattr(args, "recheck", None) and not args.coding:
+            raise Invalid("--recheck requires --coding.")
         if args.command == "codex-calibrate":
             print(encode(calibrate(progress)))
+        elif args.coding:
+            from .coding_study import benchmark as coding_benchmark
+
+            print(encode(coding_benchmark(progress, args.resume, args.recheck)))
         else:
             print(
                 encode(
@@ -691,12 +717,25 @@ def cli(args):
         if sys.stdin.isatty():
             raise Invalid('Supply a prompt or pipe text to "ecoagent codex -".')
         prompt = sys.stdin.read(24001)
+    checks = None
+    if getattr(args, "checks", None):
+        try:
+            with Path(args.checks).open(encoding="utf-8-sig") as fp:
+                raw = fp.read(80001)
+                if len(raw) > 80000:
+                    raise ValueError
+                checks = json.loads(raw)
+        except (OSError, ValueError, RecursionError):
+            raise Invalid(
+                "Cannot read the coding checks. Supply a valid JSON file up to 80,000 characters."
+            ) from None
     result = run_codex(
         prompt,
         directory=args.cd,
         write=args.write,
         mode=args.mode,
         expected=args.expected,
+        checks=checks,
         progress=lambda msg: print(msg, file=sys.stderr) if not args.json else None,
     )
     row = result.get("run")
@@ -774,3 +813,5 @@ def cli(args):
             print(f"RAG minus Optimized · {change['saved']:+,} tokens", file=sys.stderr)
     if result.get("error"):
         raise SystemExit(130 if row and row["status"] == "cancelled" else 1)
+    if args.mode in CODE_MODES and result.get("routing", {}).get("correct") is False:
+        raise SystemExit(1)
