@@ -175,7 +175,7 @@ def create_app(port=4321, runtime_factory=Runtime, history_factory=History, regi
         return error(str(exc), exc.status)
 
     @app.get("/api/{name}")
-    async def get(name: str):
+    async def get(name: str, batch: str | None = None):
         lab = app.state.lab
         if name == "state":
             return state | {
@@ -188,12 +188,27 @@ def create_app(port=4321, runtime_factory=Runtime, history_factory=History, regi
         if name == "history.csv":
             return Response(csv_text(lab.history.rows(), False), media_type="text/csv")
         if name == "codex":
-            return await asyncio.to_thread(usage_report)
+            from .study import published
+
+            data = await asyncio.to_thread(usage_report)
+            studies = data["routing"]["studies"]
+            if not any("previous" in item for item in studies):
+                archive = await asyncio.to_thread(published)
+                if archive:
+                    studies.append(archive)
+            return data
         if name == "codex.csv":
             return Response(await asyncio.to_thread(usage_csv), media_type="text/csv")
         if name == "codex-routes.csv":
             from .hybrid import routes_csv
+            from .study import PUBLISHED, export_study
 
+            if batch == "published":
+                if not PUBLISHED.is_file() or PUBLISHED.is_symlink() or PUBLISHED.resolve() != PUBLISHED:
+                    return error("Study unavailable", 404)
+                return FileResponse(PUBLISHED, media_type="text/csv")
+            if batch:
+                return Response(await asyncio.to_thread(export_study, batch), media_type="text/csv")
             return Response(await asyncio.to_thread(routes_csv), media_type="text/csv")
         if name == "reports":
             return await asyncio.to_thread(dashboard_reports)
