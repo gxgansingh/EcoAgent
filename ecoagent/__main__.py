@@ -133,6 +133,11 @@ def main():
         ("compare-route", "Compare a fresh Codex baseline with automatic routing, read-only"),
         ("adaptive", "Use scored history to choose a model, with verified retries"),
         ("compare-adaptive", "Compare Codex with adaptive routing, read-only"),
+        (
+            "verified",
+            "Check source lookups and Python expressions locally before using adaptive routing",
+        ),
+        ("compare-verified", "Compare Codex with verified routing, read-only"),
     ]:
         modes.add_argument(
             "--" + option, dest="mode", action="store_const", const=option, help=description
@@ -141,11 +146,16 @@ def main():
         "codex-cache-clear", help="Clear local Codex answers without deleting usage history"
     )
     usage = commands.add_parser("codex-usage", help="Show tracked Codex totals and recent runs")
-    commands.add_parser("codex-routes", help="Export local and provider routing metrics as CSV")
+    routes = commands.add_parser("codex-routes", help="Export local and provider routing metrics as CSV")
+    routes.add_argument(
+        "--study", metavar="BATCH", help="Export one verified study with counters for every policy"
+    )
     study = commands.add_parser(
         "codex-route-bench", help="Run the nine-task routing study or held-out test"
     )
-    study.add_argument("--adaptive", action="store_true", help="40 held-out tasks, 40 to 80 Codex calls")
+    suite = study.add_mutually_exclusive_group()
+    suite.add_argument("--adaptive", action="store_true", help="40 held-out tasks, 40 to 80 Codex calls")
+    suite.add_argument("--verified", action="store_true", help="72 new tasks, 72 to 144 Codex calls")
     study.add_argument("--resume", metavar="BATCH", help="Resume an interrupted adaptive study")
     commands.add_parser("codex-calibrate", help="Score both Qwen models on local calibration tasks")
     usage.add_argument("--csv", action="store_true", help="Export all Codex metrics as CSV")
