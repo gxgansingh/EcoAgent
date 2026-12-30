@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 
 from .audit import Registry
 from .benchmark import Runtime, benchmark, configure, cpu, csv_text, folder, reports, valid_id
-from .codex import MODES, SCORED_MODES, run_codex, usage_csv, usage_report, validate_prompt
+from .codex import CODE_MODES, MODES, SCORED_MODES, run_codex, usage_csv, usage_report, validate_prompt
 from .data import ready, records
 from .lab import History, Lab
 from .settings import LIMITS, MODELS, PROFILES, ROOT, Invalid, Stopped, encode, load, safe_hit
@@ -192,21 +192,29 @@ def create_app(port=4321, runtime_factory=Runtime, history_factory=History, regi
 
             data = await asyncio.to_thread(usage_report)
             studies = data["routing"]["studies"]
-            if not any("previous" in item for item in studies):
-                archive = await asyncio.to_thread(published)
-                if archive:
-                    studies.append(archive)
+            for coding in (True, False):
+                if not any(
+                    "previous" in item
+                    and bool(item.get("coding")) == coding
+                    and not item.get("pilot")
+                    and item["summary"]["runs"] == item["size"]
+                    for item in studies
+                ):
+                    archive = await asyncio.to_thread(published, coding)
+                    if archive:
+                        studies.append(archive)
             return data
         if name == "codex.csv":
             return Response(await asyncio.to_thread(usage_csv), media_type="text/csv")
         if name == "codex-routes.csv":
             from .hybrid import routes_csv
-            from .study import PUBLISHED, export_study
+            from .study import CODING, PUBLISHED, export_study
 
-            if batch == "published":
-                if not PUBLISHED.is_file() or PUBLISHED.is_symlink() or PUBLISHED.resolve() != PUBLISHED:
+            if batch in ("published", "published-coding"):
+                path = CODING if batch == "published-coding" else PUBLISHED
+                if not path.is_file() or path.is_symlink() or path.resolve() != path:
                     return error("Study unavailable", 404)
-                return FileResponse(PUBLISHED, media_type="text/csv")
+                return FileResponse(path, media_type="text/csv")
             if batch:
                 return Response(await asyncio.to_thread(export_study, batch), media_type="text/csv")
             return Response(await asyncio.to_thread(routes_csv), media_type="text/csv")
@@ -271,6 +279,11 @@ def create_app(port=4321, runtime_factory=Runtime, history_factory=History, regi
 
             mode = values.get("mode", "standard")
             allowed = {"query", "mode", "expected"} if mode in SCORED_MODES else {"query", "mode"}
+            if mode in CODE_MODES:
+                from .checks import validate as validate_checks
+
+                allowed.add("checks")
+                validate_checks(values.get("checks"))
             if set(values) - allowed or "query" not in values or mode not in MODES:
                 raise Invalid("Expected a Codex prompt and an optional supported mode.")
             validate_reference(mode, values.get("expected"))
@@ -302,6 +315,7 @@ def create_app(port=4321, runtime_factory=Runtime, history_factory=History, regi
                             encoder=encoder,
                             engine=app.state.rt.engine if state["ready"] else False,
                             expected=values.get("expected"),
+                            checks=values.get("checks"),
                             progress=lambda message: emit("phase", message),
                         ),
                     )
