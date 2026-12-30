@@ -1545,12 +1545,40 @@ progress {
   background: white;
   border: 1px solid var(--border);
 }
-#routeScoring {
+#routeScoring, #codingOptions {
   display: grid;
   gap: 5px;
   color: var(--muted);
   font-size: 13px;
   font-weight: 700;
+}
+#codingOptions textarea {
+  width: 100%;
+  min-height: 130px;
+  padding: 12px;
+  font: 12px/1.6 var(--mono, monospace);
+  border: 1px solid var(--border);
+  background: #f7faf8;
+  border-radius: 9px;
+  resize: vertical;
+}
+#codingOptions .between, .coding-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.coding-examples button {
+  color: var(--green);
+  font-size: 12px;
+  font-weight: 650;
+}
+#codingOptions p { margin: 0; font-weight: 400; }
+.coding-mix {
+  display: flex;
+  height: 9px;
+  overflow: hidden;
+  border-radius: 6px;
+  margin: 0 0 10px;
 }
 .route-exports, #routingPanel .between, .route-mix, .route-mix span {
   display: flex;
@@ -1785,6 +1813,10 @@ progress {
 }
 .cli-tag {
   text-transform: capitalize;
+}
+.cli-tag.failed {
+  background: #fff1ec;
+  color: #96340f;
 }
 .cli-tag.ok,
 .cli-mode {
