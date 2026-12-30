@@ -1582,6 +1582,8 @@ progress {
 .route-small { background: #79cda3; }
 .route-large { background: var(--green); }
 .route-codex { background: #805bd2; }
+.route-static { background: #2475af; }
+.verified-counts { margin: 0 0 6px; }
 .cli-fixed { background: #7662b0; }
 .policy-scores {
   display: grid;
