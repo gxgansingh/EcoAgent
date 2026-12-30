@@ -152,14 +152,28 @@
                 <option value="route">Automatic · Qwen or Codex</option>
                 <option value="adaptive">Adaptive · Learn from history</option>
                 <option value="verified">Verified · Check answers locally</option>
+                <option value="coding">Coding · Test Qwen with examples</option>
                 <option value="local-only">Local only · Qwen</option>
                 <option value="compare-route">Compare routing · 1–2 Codex calls</option>
                 <option value="compare-adaptive">Compare adaptive · 1–2 Codex calls</option>
                 <option value="compare-verified">Compare verified · 1–2 Codex calls</option>
+                <option value="compare-coding">Compare coding · 1–2 Codex calls</option>
               </select>
               <label id="routeScoring" hidden>Reference answer
                 <input id="routeReference" maxlength="1000" autocomplete="off" placeholder="Optional exact match, scored locally">
               </label>
+              <div id="codingOptions" hidden>
+                <div class="between">
+                  <label for="codingChecks">Local checks · JSON</label>
+                  <div class="coding-examples">
+                    <button id="pythonExample">Python example</button>
+                    <button id="sqlExample">SQLite example</button>
+                  </div>
+                </div>
+                <textarea id="codingChecks" maxlength="80000" spellcheck="false"
+                  placeholder='{"language":"python","cases":[[{"x":2},4],[{"x":0},0]]}'></textarea>
+                <p class="note">Use 2–24 input and expected output pairs. Only the task and parameter names and types or table definitions go to the models.</p>
+              </div>
             </div>
             <label class="cli-check" id="cliThird" hidden>
               <input type="checkbox" id="cliTriple"> Include Optimized · 3 fresh calls
