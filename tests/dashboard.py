@@ -152,6 +152,30 @@ def check(browser, url):
         assert "Short facts" in page.inner_text("#adaptiveHistory")
         assert "Limited data" in page.inner_text("#adaptiveHistory")
         assert not page.is_visible("#codexStatus")
+        page.wait_for_selector("#codexPreview:enabled")
+        page.select_option("#routeMode", "verified")
+        page.fill(
+            "#codexPrompt",
+            "In ecoagent/energy.py, which result key in corrected stores the original unadjusted CPU joules? Reply with only the key.",
+        )
+        page.click("#codexRun")
+        page.wait_for_selector("#codexResult:has-text('grossCpuJ')")
+        assert "Static check" in page.inner_text("#codexResult")
+        assert "input-to-output mapping" in page.inner_text("#codexResult")
+        assert calls.call_count == 8
+        page.wait_for_selector("#codexPreview:enabled")
+        page.select_option("#routeMode", "compare-verified")
+        page.fill(
+            "#codexPrompt",
+            "What does this Python code print? Reply with only the integer.\nprint(141 // 4)",
+        )
+        page.fill("#routeReference", "35")
+        page.click("#codexRun")
+        page.wait_for_selector("#routingStats:has-text('330 tokens saved')")
+        assert "3/3" in page.inner_text("#routingStats")
+        assert "35" not in calls.call_args.args[1]
+        assert calls.call_count == 9
+        assert not page.is_visible("#codexStatus")
         responsive()
         page.wait_for_selector("#codexPreview:enabled")
         page.click(".cli-options label:first-child")
