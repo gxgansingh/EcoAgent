@@ -151,9 +151,11 @@
               <select id="routeMode" aria-label="Routing policy">
                 <option value="route">Automatic · Qwen or Codex</option>
                 <option value="adaptive">Adaptive · Learn from history</option>
+                <option value="verified">Verified · Check answers locally</option>
                 <option value="local-only">Local only · Qwen</option>
                 <option value="compare-route">Compare routing · 1–2 Codex calls</option>
                 <option value="compare-adaptive">Compare adaptive · 1–2 Codex calls</option>
+                <option value="compare-verified">Compare verified · 1–2 Codex calls</option>
               </select>
               <label id="routeScoring" hidden>Reference answer
                 <input id="routeReference" maxlength="1000" autocomplete="off" placeholder="Optional exact match, scored locally">
@@ -202,11 +204,12 @@
             <h2><i data-i="git-fork"></i>Task routing</h2>
             <div class="route-exports">
               <select id="routeStudy" aria-label="Routing comparison group" hidden></select>
-              <a class="secondary" href="/api/codex-routes.csv" download="EcoAgent-routing.csv">
+              <a class="secondary" id="routeExport" href="/api/codex-routes.csv" download="EcoAgent-routing.csv">
                 <i data-i="download"></i>Routing CSV
               </a>
             </div>
           </div>
+          <p id="publishedNotice" class="note" hidden>Published benchmark from the project report. Live usage and learning history stay separate.</p>
           <div id="routingStats"></div>
           <details id="routeGroups" hidden>
             <summary>Results by task type</summary>
