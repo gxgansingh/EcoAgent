@@ -101,6 +101,7 @@ def main():
     codex.add_argument("--write", action="store_true", help="Allow Codex workspace edits for this run")
     codex.add_argument("--json", action="store_true", help="Print the answer and metrics as JSON")
     codex.add_argument("--expected", help="Optional local exact-match reference for routing comparisons")
+    codex.add_argument("--checks", metavar="FILE", help="Local JSON test cases for coding modes")
     modes = codex.add_mutually_exclusive_group()
     modes.add_argument(
         "--preview",
@@ -138,6 +139,8 @@ def main():
             "Check source lookups and Python expressions locally before using adaptive routing",
         ),
         ("compare-verified", "Compare Codex with verified routing, read-only"),
+        ("coding", "Check local Python or SQLite answers before falling back to Codex"),
+        ("compare-coding", "Measure checked coding against a separate Codex call"),
     ]:
         modes.add_argument(
             "--" + option, dest="mode", action="store_const", const=option, help=description
@@ -148,7 +151,7 @@ def main():
     usage = commands.add_parser("codex-usage", help="Show tracked Codex totals and recent runs")
     routes = commands.add_parser("codex-routes", help="Export local and provider routing metrics as CSV")
     routes.add_argument(
-        "--study", metavar="BATCH", help="Export one verified study with counters for every policy"
+        "--study", metavar="BATCH", help="Export one verified or coding study with per-policy counters"
     )
     study = commands.add_parser(
         "codex-route-bench", help="Run the nine-task routing study or held-out test"
@@ -156,7 +159,17 @@ def main():
     suite = study.add_mutually_exclusive_group()
     suite.add_argument("--adaptive", action="store_true", help="40 held-out tasks, 40 to 80 Codex calls")
     suite.add_argument("--verified", action="store_true", help="72 new tasks, 72 to 144 Codex calls")
-    study.add_argument("--resume", metavar="BATCH", help="Resume an interrupted adaptive study")
+    suite.add_argument(
+        "--coding", action="store_true", help="96 Python and SQLite tasks, 96 to 192 Codex calls"
+    )
+    study.add_argument(
+        "--resume", metavar="BATCH", help="Resume an interrupted adaptive, verified or coding study"
+    )
+    study.add_argument(
+        "--recheck",
+        metavar="PILOT",
+        help="Re-evaluate a completed coding pilot with the coverage checks",
+    )
     commands.add_parser("codex-calibrate", help="Score both Qwen models on local calibration tasks")
     usage.add_argument("--csv", action="store_true", help="Export all Codex metrics as CSV")
     serve = commands.add_parser("serve")
