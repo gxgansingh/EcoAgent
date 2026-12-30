@@ -12,10 +12,11 @@ from pathlib import Path
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from ecoagent import adaptive, codex, hybrid
+from ecoagent import adaptive, codex, hybrid, verified
 from ecoagent.codex import run_codex, usage_report
 from ecoagent.hybrid import decide, matches, routes_csv, sequence_output, summarize
 from ecoagent.settings import Invalid
+from ecoagent.study import export_study, published
 from tests.test_codex import completed, fake_exec
 from tests.test_core import StubEngine
 
@@ -40,7 +41,7 @@ class Decisions(TestCase):
 
     def test_separate_suites_with_no_overlap(self):
         unique = set()
-        for suite, size in [("routing", 9), ("calibration", 30), ("holdout", 40)]:
+        for suite, size in [("routing", 9), ("calibration", 30), ("holdout", 40), ("verified", 72)]:
             tasks = adaptive.cases(suite)
             self.assertEqual(len(tasks), size)
             for _, prompt, reference in tasks:
@@ -86,6 +87,75 @@ class Decisions(TestCase):
         for answer in ["key is the answer", "KEY", "not key", "key."]:
             self.assertFalse(matches(answer, "key"))
 
+    def test_copy_resolution_reads_destination_and_abstains_on_ambiguity(self):
+        q = "Which output key in normalize stores the original CPU joules?"
+        source = """def normalize(raw):
+    measurements.update(after=raw['gpuJ'], before=raw['cpuJ'])
+    return measurements
+"""
+        self.assertEqual(verified.lookup(q, source)[0], "before")
+        renamed = source.replace("before=", "rawMeasurement=")
+        self.assertEqual(verified.lookup(q, renamed)[0], "rawMeasurement")
+        for text in [
+            source.replace("gpuJ", "cpuJ"),
+            source * 2,
+            source.replace("cpuJ", "diskJ"),
+            "def nope(",
+        ]:
+            self.assertIsNone(verified.lookup(q, text))
+
+    def test_branch_resolution_requires_every_relevant_flag(self):
+        code = """def levels(noisy, bright):
+    return {'label': 'skip' if noisy else 'day' if bright else 'night'}
+"""
+        ask = "Which label does levels return when "
+        for flags, result in [
+            ("noisy is true", "skip"),
+            ("noisy=false and bright=true", "day"),
+            ("bright is false and noisy == false", "night"),
+        ]:
+            self.assertEqual(verified.lookup(ask + flags, code)[0], result)
+        for flags in [
+            "noisy is false",
+            "bright is true",
+            "noisy is true and noisy is false",
+            "noisy is not true",
+        ]:
+            self.assertIsNone(verified.lookup(ask + flags, code))
+
+    def test_supported_expressions_are_bounded(self):
+        self.assertEqual(verified.trace("x = 'hello'\nprint(x[::-1].upper())"), "OLLEH")
+        self.assertEqual(verified.trace("print((-19 // 3) % 4)"), "1")
+        self.assertEqual(verified.trace("print('banana'.find('na'))"), "2")
+        for code in [
+            "print(1//0)",
+            "print(10**1000000)",
+            "print('x'*20000)",
+            "print(open('sample'))",
+            "print(12345678901234567890123)",
+            "print([][0])",
+            "print('a'[::-0])",
+            "print((1).__class__)",
+            "print([x for x in range(10)])",
+            "import time\nprint(2)",
+            "print('A'.format())",
+            "len = 1\nprint(len('a'))",
+            "print(5)\nprint(6)",
+            "print('z')\n" + "#" * 2000,
+            "print('ab'.upper(**{}))",
+        ]:
+            self.assertIsNone(verified.trace(code), code)
+
+    def test_parameter_lookup_distinguishes_defaults_from_positions(self):
+        source = "def dispatch(src, dst=8, *, log=False): pass"
+        self.assertEqual(verified.lookup("What is the second parameter of dispatch?", source)[0], "dst")
+        self.assertEqual(verified.lookup("What is the default for log in dispatch?", source)[0], "False")
+        self.assertEqual(verified.lookup("How many parameters does dispatch have?", source)[0], "3")
+        self.assertIsNone(verified.lookup("What is the default for src in dispatch?", source))
+        self.assertIsNone(
+            verified.lookup("Which value does dispatch pass as the second argument?", source)
+        )
+
 
 class Hybrid(TestCase):
     def setUp(self):
@@ -122,6 +192,139 @@ class Hybrid(TestCase):
         self.assertEqual(report["routing"]["summary"]["runs"], 2)
         self.assertIsNone(report["routing"]["summary"]["savings"])
         self.provider.assert_not_called()
+
+    def test_both_original_source_misses_are_corrected_offline(self):
+        pkg = self.root / "ecoagent"
+        pkg.mkdir()
+        for name in hybrid.SOURCES:
+            (pkg / name).write_bytes((hybrid.ROOT / "ecoagent" / name).read_bytes())
+        for index in (28, 30):
+            _, prompt, expected = adaptive.cases("holdout")[index]
+            for mode in ("route", "adaptive", "local-only", "verified"):
+                result = self.call(prompt, mode=mode)
+                self.assertEqual(result["answer"], expected)
+                row = result["routing"]
+                self.assertEqual(row["final"], "static")
+                self.assertIn("line", row["reason"])
+                self.assertEqual(row["local_input"] + row["local_output"] + row["provider_tokens"], 0)
+        self.assertFalse(self.engine.calls)
+        self.provider.assert_not_called()
+        self.assertEqual(usage_report()["routing"]["summary"]["mix"]["static"], 8)
+
+    def test_source_lookup_tracks_edits_and_ambiguous_file_names(self):
+        question = "In sample.py, what is the default value of n in clamp? Reply with only the integer."
+        code = "def clamp(n=10):\n    return n\n"
+        (self.root / "sample.py").write_text(code, encoding="utf8")
+        self.assertEqual(self.call(question, "verified")["answer"], "10")
+        (self.root / "sample.py").write_text(code.replace("10", "25"), encoding="utf8")
+        self.assertEqual(self.call(question, "verified")["answer"], "25")
+        self.provider.assert_not_called()
+        (self.root / "other").mkdir()
+        (self.root / "other/sample.py").write_text(code, encoding="utf8")
+        self.assertEqual(self.call(question, "verified")["routing"]["final"], "codex")
+        self.provider.assert_called_once()
+
+    def test_agreement_requires_two_accepted_local_answers(self):
+        prompt = "Which value? Reply with only the integer."
+        self.engine = StubEngine("25", "25")
+        result = self.call(prompt, "compare-verified", expected="25")
+        self.assertTrue(result["routing"]["correct"])
+        self.assertEqual(result["routing"]["provider_tokens"], 0)
+        self.assertEqual(len(self.engine.calls), 2)
+        self.assertEqual(self.provider.call_count, 1)
+        self.engine = StubEngine("15", "25")
+        result = self.call(prompt, "compare-verified", expected="25")
+        self.assertEqual(self.provider.call_count, 3)
+        self.assertEqual(result["routing"]["final"], "codex")
+        self.assertIn("disagree", result["routing"]["attempts"][-1]["issue"])
+        scores = usage_report()["routing"]["history"]["cells"]["fact"]
+        self.assertEqual(scores["small"]["wins"], 1)
+        self.assertEqual(scores["large"]["wins"], 2)
+        self.assertEqual(scores["large"]["n"], 2)
+
+    def test_verified_mode_keeps_privacy_and_write_rules(self):
+        with self.assertRaises(Invalid):
+            self.call("Debug a@example.org", "verified")
+        with self.assertRaises(Invalid):
+            self.call(mode="compare-verified", write=True)
+        with self.assertRaises(Invalid):
+            self.call(mode="verified", expected="unwanted")
+        self.provider.assert_not_called()
+        prompt = "Which HTTP status code means Not Found? Reply with only the integer."
+        self.assertEqual(self.call(prompt, "verified")["answer"], "404")
+        self.provider.assert_not_called()
+        self.call(prompt, "verified", write=True)
+        self.assertIn("workspace-write", self.provider.call_args.args[0])
+
+    def test_verified_study_preserves_phase_five_and_never_trains_on_results(self):
+        self.engine = StubEngine(large="17")
+        tasks = [
+            [
+                "Expression",
+                "What does this Python code print? Reply with only the integer.\nprint(73 // 4)",
+                "18",
+            ],
+            ["External", "Debug the scheduler", "unseen-reference"],
+        ]
+        original = adaptive.cases
+
+        def cases(suite):
+            return tasks if suite == "verified" else original(suite)
+
+        with (
+            patch("ecoagent.hybrid._checkout", side_effect=lambda: nullcontext(self.root)),
+            patch("ecoagent.hybrid.Engine", side_effect=lambda _: nullcontext(self.engine)),
+            patch("ecoagent.adaptive.cases", side_effect=cases),
+        ):
+            study = hybrid.benchmark(lambda _: None, verify_run=True)
+            self.assertEqual(study["summary"]["mix"]["static"], 1)
+            self.assertEqual(study["previous"]["mix"]["large"], 1)
+            self.assertEqual(study["previous"]["correct"], 0)
+            self.assertEqual(study["summary"]["correct"], 1)
+            self.assertEqual(study["calls"], 3)
+            self.assertEqual(study["used"], 330)
+            self.assertEqual(study["changes"], 1)
+            self.assertNotIn("unseen-reference", str(self.provider.call_args_list))
+            report = usage_report()["routing"]
+            self.assertEqual(report["history"]["cells"], {})
+            self.assertEqual(report["studies"][0]["previous"], study["previous"])
+            saved = hybrid.benchmark(lambda _: None, verify_run=True, resume=study["batch"])
+            self.assertEqual(saved["summary"], study["summary"])
+            self.assertEqual(self.provider.call_count, 3)
+            with self.assertRaises(Invalid):
+                hybrid.benchmark(lambda _: None, held_out=True, resume=study["batch"])
+            rows = list(csv.DictReader(io.StringIO(routes_csv())))
+            self.assertEqual(rows[1]["phase5_final"], "large")
+            self.assertEqual(rows[1]["fixed_final"], "")
+            self.assertEqual(rows[1]["final"], "static")
+            self.assertNotIn("unseen-reference", routes_csv())
+            export = export_study(study["batch"])
+            for value in (
+                "unseen-reference",
+                "Which day?",
+                study["batch"],
+                "private answer",
+                str(self.root),
+            ):
+                self.assertNotIn(value, export)
+            with patch("ecoagent.study.PUBLISHED", self.root.parent / "results.csv") as file:
+                file.write_text(export, encoding="utf8")
+                archive = published()
+                for field in ("summary", "previous", "calls", "used", "changes"):
+                    self.assertEqual(archive[field], study[field])
+                file.write_text("incomplete", encoding="utf8")
+                self.assertIsNone(published())
+            with self.assertRaises(Invalid):
+                export_study("unknown")
+            tasks[0][1] = original("holdout")[0][1]
+            with self.assertRaises(Invalid):
+                hybrid.benchmark(lambda _: None, verify_run=True)
+
+    def test_published_study_is_separate_from_live_history(self):
+        self.assertFalse(usage_report()["routing"]["studies"])
+        with patch("ecoagent.study.PUBLISHED", self.root / "missing.csv"):
+            self.assertIsNone(published())
+        self.assertEqual(usage_report()["totals"]["runs"], 0)
 
     def test_read_only_scoring_and_privacy(self):
         prompt = "What is attention?"
