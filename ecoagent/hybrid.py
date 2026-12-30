@@ -443,11 +443,16 @@ def route(prompt, mode, options, engine, expected, progress, *, batch=None, task
     if baseline:
         result["baseline"] = baseline
         result["comparison"] = codex.savings(row["baseline_tokens"], row["provider_tokens"])
+    return save_result(result, family, default, fixed, enhanced)
+
+
+def save_result(result, family, default, fixed, enhanced):
+    row = result["routing"]
     try:
         with closing(codex._database()) as db, db:
             db.execute(
                 f"INSERT INTO codex_routes ({','.join(row)}) VALUES ({','.join('?' for _ in row)})",
-                tuple((row | {"attempts": encode(attempts)}).values()),
+                tuple((row | {"attempts": encode(row["attempts"])}).values()),
             )
             db.execute(
                 "INSERT INTO codex_adaptive VALUES (?,?,?,?)",
@@ -496,6 +501,14 @@ def summarize(rows):
 def _paired_summary(rows):
     field = "previous" if rows[0].get("previous") else "fixed"
     fixed = [r | r[field] for r in rows]
+    if rows[0].get("policy") == "compare-coding":
+        # Phase 6 uses the identical direct Codex control. Phase 7 fallbacks are fresh.
+        return {
+            field: summarize(fixed),
+            "changes": sum(r["initial"] != "codex" for r in rows),
+            "used": sum(r["baseline_tokens"] + r["provider_tokens"] for r in rows),
+            "calls": len(rows) + sum(r["final"] == "codex" for r in rows),
+        }
     # A fallback can be common to both policies. Count its real provider call only once.
     unique = [
         r["baseline_tokens"] + max(r["provider_tokens"], f["provider_tokens"])
@@ -518,9 +531,15 @@ def study_group(query, family):
     return "trace" if family == "literal" else family
 
 
+def coding_labels():
+    from .settings import load
+
+    return [*load(ROOT / "data/coding-python.json"), *load(ROOT / "data/coding-sql.json")]
+
+
 def routing_report(db):
     records = db.execute("""SELECT batch,policy,timestamp,initial,final,local_input,local_output,provider_tokens,
-        baseline_tokens,correct,baseline_correct FROM codex_routes ORDER BY rowid DESC""").fetchall()
+        baseline_tokens,correct,baseline_correct,baseline_id FROM codex_routes ORDER BY rowid DESC""").fetchall()
     groups = {}
     for row in records:
         if row["batch"]:
@@ -534,11 +553,13 @@ def routing_report(db):
         suite = (
             "verified" if rows[0]["policy"] == "compare-verified" else "holdout" if frozen else "routing"
         )
+        if rows[0]["policy"] == "compare-coding":
+            suite = "coding"
+            study["coding"] = True
         if suite not in labels:
             try:
-                labels[suite] = {
-                    i: (case[0], case[1]) for i, case in enumerate(adaptive.cases(suite), 1)
-                }
+                tasks = coding_labels() if suite == "coding" else adaptive.cases(suite)
+                labels[suite] = {i: (case[0], case[1]) for i, case in enumerate(tasks, 1)}
             except (OSError, ValueError, TypeError, KeyError, IndexError):
                 labels[suite] = {}
         detail = [
@@ -548,17 +569,28 @@ def routing_report(db):
             study.update(
                 history=json.loads(frozen["history"]), size=frozen["size"], **_paired_summary(detail)
             )
+        if suite == "coding":
+            study["pilot"] = detail[0]["previous"].get("revision", "pilot") == "pilot"
         for row in detail:
             row["label"], question = labels[suite].get(row["task"], (None, ""))
             if suite == "verified":
                 row["group"] = study_group(question, row["family"])
+            elif suite == "coding":
+                row["group"] = row["family"]
         study["rows"] = detail
         summaries.append(study)
     for row in recent:
         suite = "verified" if row["previous"] else "holdout" if row["fixed"] else "routing"
+        if row["policy"] == "compare-coding":
+            suite = "coding"
         row["label"] = labels.get(suite, {}).get(row["task"], (None, ""))[0]
+    # A pilot and its revision share a baseline. Include each comparison only
+    # once in the combined view while retaining both separate study reports.
+    combined = {}
+    for index, row in enumerate(records):
+        combined.setdefault(row["baseline_id"] or index, row)
     return {
-        "summary": summarize(records),
+        "summary": summarize(list(combined.values())),
         "recent": recent,
         "studies": summaries,
         "history": adaptive.history(db),
@@ -582,14 +614,17 @@ def routes_csv():
         )
         writer.writerow(
             [col[0] for col in cursor.description[:-1]]
-            + [prefix + k for prefix in ("fixed_", "phase5_") for k in fields]
+            + [prefix + k for prefix in ("fixed_", "phase5_", "phase6_") for k in fields]
         )
         for row in cursor:
             decoded = _decode(row)
+            previous = decoded["previous"]
+            coding = decoded["policy"] == "compare-coding"
+            plans = (decoded["fixed"], None if coding else previous, previous if coding else None)
             writer.writerow(
                 [
                     *row[:-1],
-                    *((decoded[side] or {}).get(k) for side in ("fixed", "previous") for k in fields),
+                    *((plan or {}).get(k) for plan in plans for k in fields),
                 ]
             )
     return stream.getvalue()
@@ -607,7 +642,10 @@ def describe(row):
             f"Baseline {row['baseline_tokens']:,} · saved {row['baseline_tokens'] - row['provider_tokens']:+,}"
         )
     if row["correct"] is not None:
-        summary.append(f"Exact match · baseline {row['baseline_correct']} · routed {row['correct']}")
+        metric = (
+            "Functional checks" if row.get("policy") in ("coding", "compare-coding") else "Exact match"
+        )
+        summary.append(f"{metric} · baseline {row['baseline_correct']} · routed {row['correct']}")
     return "\n".join(summary)
 
 
@@ -662,7 +700,7 @@ def _decode(record):
     row["attempts"] = json.loads(row["attempts"])
     # The existing fixed column stores the paired comparator, tagged by study policy.
     paired = json.loads(row["fixed"]) if row["fixed"] else None
-    new = row["policy"] == "compare-verified"
+    new = row["policy"] in ("compare-verified", "compare-coding")
     row["fixed"] = None if new else paired
     row["previous"] = paired if new else None
     return row
@@ -679,6 +717,10 @@ def _freeze(cases, batch, resume, verify_run=False):
     version = fingerprint([adaptive.VERSION, cases, [sha256(ROOT / "ecoagent" / f) for f in SOURCES]])
     if verify_run:
         version = fingerprint([version, verified.VERSION, "verified"])
+    return freeze_study(batch, version, len(cases), resume)
+
+
+def freeze_study(batch, version, size, resume):
     with closing(codex._database()) as db, db:
         db.execute("BEGIN IMMEDIATE")
         if resume:
@@ -691,9 +733,7 @@ def _freeze(cases, batch, resume, verify_run=False):
                 raise Invalid("This study has inconsistent task history.")
             return json.loads(record["history"]), rows
         profile = adaptive.history(db)
-        db.execute(
-            "INSERT INTO codex_studies VALUES(?,?,?,?)", (batch, version, encode(profile), len(cases))
-        )
+        db.execute("INSERT INTO codex_studies VALUES(?,?,?,?)", (batch, version, encode(profile), size))
         return profile, []
 
 
