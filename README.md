@@ -36,6 +36,8 @@ Open [Codex CLI](http://127.0.0.1:4321/#codex) after starting the dashboard, or 
 | Route → Compare adaptive | `--compare-adaptive` | Compare a fresh Codex call with adaptive routing. Add a reference to score the answers locally and update future routing. |
 | Route → Verified | `--verified` | Check supported Python lookups and expressions locally. Cross-check short factual answers on both Qwen models. Codex handles unresolved requests. |
 | Route → Compare verified | `--compare-verified` | Compare an independent Codex baseline with verified routing. Uses one or two provider calls. |
+| Route → Coding | `--coding --checks FILE` | Test a Python expression or SQLite query locally. Gaps in coverage or failed Qwen answers can trigger one Codex call. |
+| Route → Compare coding | `--compare-coding --checks FILE` | Compare checked routing with an independent read-only Codex call. Uses one or two provider calls. |
 | Route → Local only | `--local-only` | Use Qwen only. Stops if verification fails or the task requires tools. |
 | Route → Compare routing | `--compare-route` | A fresh Codex baseline and an independent routed attempt use one or two provider calls. Add a reference for local exact-match scoring. |
 | Compare | `--compare` | Two fresh read-only runs use the same task and working directory. Both count toward account usage. |
@@ -89,6 +91,26 @@ Open **Codex CLI → Route → Verified**. The two source lookup regressions now
 The [72-task report](docs/CODEX-VERIFIED.md) compares Codex alone with the original Phase 5 policy and Phase 6 on the same questions. In **Task routing**, expand **Results by task type** and **Study decisions**. **Study CSV** contains all three policies. A fresh installation can display the [published counters](docs/CODEX-VERIFIED.csv) independently of its own usage and learning history. Choose **All routed tasks** for live totals and the original routing export.
 
 Run `.\ecoagent.cmd codex-route-bench --verified` to repeat the study with your current profile. It uses **72–144 real Codex calls**. Use `--verified --resume <batch>` to continue an interrupted run. Export the counters with `.\ecoagent.cmd codex-routes --study <batch>`. The older nine-task and 40-task benchmarks retain their original policies for comparison.
+
+## Checked coding with Qwen
+
+Phase 7 used **369,376 Codex tokens**, saving **944,163 (71.9%)** against the same 96 tasks on Codex alone. Qwen completed **69/96** locally. Phase 7 passed **93/96 (96.9%)** and Codex alone passed **92/96 (95.8%)**. The revised policy reused unchanged pilot measurements and rechecked the six changed routes.
+
+Open **Codex CLI → Route → Coding** and select **Python example** or **SQLite example**. Edit the task and its local checks, then choose **Test and route**. **Compare coding** runs the same checks on a fresh Codex answer. The dashboard shows the attempts, provider usage and check results. Choose **Task routing → Coding** to inspect the [96-task study](docs/CODEX-CODING.md) or [download the measured counters](docs/CODEX-CODING.csv).
+
+For a terminal task, save 2–24 distinct examples as a JSON object. Each pair contains inputs followed by the expected output. This PowerShell example creates a temporary file.
+
+```powershell
+$checks = New-TemporaryFile
+'{"language":"python","cases":[[{"capacity":8,"busy":5},3],[{"capacity":4,"busy":7},0],[{"capacity":0,"busy":0},0]]}' | Set-Content -LiteralPath $checks.FullName -Encoding utf8
+.\ecoagent.cmd codex --coding --checks $checks.FullName "Implement free slots. Subtract busy from capacity and clamp at zero."
+```
+
+Use `--compare-coding` in place of `--coding` to measure savings. Both modes are read-only. Models see the task and the parameter names and types or table definitions. EcoAgent keeps the checks local. The browser examples show both JSON formats. For SQLite, supply rows in schema order and expected results in the requested query order.
+
+Qwen 0.6B tries shorter tasks first. Qwen 4B gets more complex tasks and failed small-model attempts. For Boolean decisions, include pairs that change the result by varying one input at a time. For prefix or suffix removal, include a repeated occurrence. For the earliest or latest record per group, include a tie within a group. If coverage is insufficient or no local answer passes, Codex runs in an empty temporary Git project. These modes disable workspace edits, retrieval and answer caching. Passing examples only demonstrates the tested behavior. A failed final check is flagged on the dashboard and returns a nonzero terminal status.
+
+Run `.\ecoagent.cmd codex-route-bench --coding` to repeat all 96 tasks. This uses **96–192 real Codex calls**. Resume with `--coding --resume <batch>`. Export per-task counters with `.\ecoagent.cmd codex-routes --study <batch>`. Live examples and study results do not train the adaptive router.
 
 ## Python benchmark results
 
@@ -174,6 +196,7 @@ The optional live dashboard test uses installed Chrome and a temporary database.
 | Codex CLI | [Windows command](ecoagent.cmd), [event parsing and usage storage](ecoagent/codex.py), [code indexing](ecoagent/codebase.py), [accounting tests](tests/test_codex.py), [retrieval tests](tests/test_codebase.py) |
 | Prompt compression and answer reuse | [Compressor and semantic cache](ecoagent/optimization.py), [measurement report](docs/CODEX-OPTIMIZATION.md), [offline tests](tests/test_optimization.py) |
 | Qwen and Codex routing | [Router and verifier](ecoagent/hybrid.py), [study tasks](data/codex-routing.json), [report](docs/CODEX-ROUTING.md), [tests](tests/test_hybrid.py) |
+| Checked coding | [Policy](ecoagent/coding.py), [functional checks](ecoagent/checks.py), [study](ecoagent/coding_study.py), [report](docs/CODEX-CODING.md), [tests](tests/test_coding.py) |
 | Inference | [llama.cpp adapter](ecoagent/inference.py), [model pins](config/models.json), [runtime checksums](config/runtime.json) |
 | Search and routing | [FAISS and BM25](ecoagent/retrieval.py), [router](ecoagent/routing.py), [verifier](ecoagent/agent.py) |
 | Arithmetic | [Bounded expression parser and exact number formatting](ecoagent/arithmetic.py) |
