@@ -38,6 +38,8 @@ Open [Codex CLI](http://127.0.0.1:4321/#codex) after starting the dashboard, or 
 | Route → Compare verified | `--compare-verified` | Compare an independent Codex baseline with verified routing. Uses one or two provider calls. |
 | Route → Coding | `--coding --checks FILE` | Test a Python expression or SQLite query locally. Gaps in coverage or failed Qwen answers can trigger one Codex call. |
 | Route → Compare coding | `--compare-coding --checks FILE` | Compare checked routing with an independent read-only Codex call. Uses one or two provider calls. |
+| Route → Phase 8 | `--repair --checks FILE` | Check the original drafts and ask Qwen 4B for up to two local revisions before a read-only Codex handoff. |
+| Route → Compare Phase 8 | `--compare-repair --checks FILE` | Measure the repaired path against a fresh Codex control using the same prompt and tests. |
 | Route → Local only | `--local-only` | Use Qwen only. Stops if verification fails or the task requires tools. |
 | Route → Compare routing | `--compare-route` | A fresh Codex baseline and an independent routed attempt use one or two provider calls. Add a reference for local exact-match scoring. |
 | Compare | `--compare` | Two fresh read-only runs use the same task and working directory. Both count toward account usage. |
@@ -91,6 +93,18 @@ Open **Codex CLI → Route → Verified**. The two source lookup regressions now
 The [72-task report](docs/CODEX-VERIFIED.md) compares Codex alone with the original Phase 5 policy and Phase 6 on the same questions. In **Task routing**, expand **Results by task type** and **Study decisions**. **Study CSV** contains all three policies. A fresh installation can display the [published counters](docs/CODEX-VERIFIED.csv) independently of its own usage and learning history. Choose **All routed tasks** for live totals and the original routing export.
 
 Run `.\ecoagent.cmd codex-route-bench --verified` to repeat the study with your current profile. It uses **72–144 real Codex calls**. Use `--verified --resume <batch>` to continue an interrupted run. Export the counters with `.\ecoagent.cmd codex-routes --study <batch>`. The older nine-task and 40-task benchmarks retain their original policies for comparison.
+
+## Phase 8 · Local coding repair
+
+On **120 new coding tasks**, Phase 8 passed **116/120 (96.7%)** and used **109,432 Codex tokens**. It saved **259,242 (70.3%)** versus Phase 7 and **1,685,238 (93.9%)** versus Codex alone. Qwen completed **112/120** locally, up from **93/120** on the same tasks. The three prior misses also passed separately on local Qwen.
+
+Open **Codex CLI → Route → Phase 8** and choose **Python example** to try the queue regression. The first attempt uses the same model selection and coverage checks as Phase 7. The extended checker can verify single-loop comprehensions and common sequence operations. If the draft still fails, Qwen 4B gets up to two local revisions. For SQL, a local hint can match a category already mentioned in the task to a column. The provider receives only the original task and parameter types or schema. It never receives the discarded drafts or fixtures.
+
+In the terminal, pass `--repair` or `--compare-repair` with the JSON checks below. The earlier `--coding` and `--compare-coding` modes remain available. The [Phase 8 report](docs/CODEX-REPAIR.md) includes the [three regressions](docs/CODEX-REPAIR-REGRESSIONS.csv) separately from the [120-task results](docs/CODEX-REPAIR.csv).
+
+- Replay only the three old failures locally with `.\.venv\Scripts\python.exe -m tests.repair_regressions`. This command never invokes Codex.
+- Start a fresh paired study with `.\ecoagent.cmd codex-route-bench --repair`. A full run uses **120–240 real Codex calls**. GPU work is serialized, with up to two provider calls in progress.
+- Continue after interruption with `.\ecoagent.cmd codex-route-bench --repair --resume <batch>`. Completed tasks are retained. Export with `.\ecoagent.cmd codex-routes --study <batch>`.
 
 ## Checked coding with Qwen
 
@@ -197,6 +211,7 @@ The optional live dashboard test uses installed Chrome and a temporary database.
 | Prompt compression and answer reuse | [Compressor and semantic cache](ecoagent/optimization.py), [measurement report](docs/CODEX-OPTIMIZATION.md), [offline tests](tests/test_optimization.py) |
 | Qwen and Codex routing | [Router and verifier](ecoagent/hybrid.py), [study tasks](data/codex-routing.json), [report](docs/CODEX-ROUTING.md), [tests](tests/test_hybrid.py) |
 | Checked coding | [Policy](ecoagent/coding.py), [functional checks](ecoagent/checks.py), [study](ecoagent/coding_study.py), [report](docs/CODEX-CODING.md), [tests](tests/test_coding.py) |
+| Local repair | [Policy](ecoagent/repair.py), [paired study](ecoagent/repair_study.py), [report](docs/CODEX-REPAIR.md), [tests](tests/test_repair.py) |
 | Inference | [llama.cpp adapter](ecoagent/inference.py), [model pins](config/models.json), [runtime checksums](config/runtime.json) |
 | Search and routing | [FAISS and BM25](ecoagent/retrieval.py), [router](ecoagent/routing.py), [verifier](ecoagent/agent.py) |
 | Arithmetic | [Bounded expression parser and exact number formatting](ecoagent/arithmetic.py) |
