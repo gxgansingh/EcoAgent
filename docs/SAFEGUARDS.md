@@ -40,6 +40,8 @@ Coding modes use self-contained prompts and an empty temporary Git project for p
 
 The Python checker interprets a limited expression tree using explicitly supported operations. It does not execute source files, imports or user-defined functions. The SQL checker creates a separate in-memory SQLite database for each fixture. It permits one read-only query with restricted operations, functions and work limits. Neither checker establishes that arbitrary generated code is safe or correct. Inspect any answer before using it elsewhere. Unsupported expressions, incorrect row order and exhausted work limits count as failures.
 
+Phase 8 uses the same safeguards. The extended expression interpreter accepts a single non-nested comprehension over at most 128 existing items. It limits AST size and numeric operations. The repair prompt stays local. It may contain a rejected draft and identify which text column matches a word in the task. A provider call always starts from the clean task and type or schema description. Up to two local revisions can increase local token use and response time. Gaps in case coverage can still send a task directly to Codex.
+
 ## Operational boundary
 
 Use a standard user account and grant only the minimum sensor access needed. Verify both meter sources before a study. Review local documents before adding them. The input checks reduce common risks but cannot detect every misleading instruction or establish whether a generated answer is true. Benchmark exports include generated text. Review those exports before sharing if you replace the supplied datasets or knowledge files.
