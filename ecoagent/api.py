@@ -192,15 +192,16 @@ def create_app(port=4321, runtime_factory=Runtime, history_factory=History, regi
 
             data = await asyncio.to_thread(usage_report)
             studies = data["routing"]["studies"]
-            for coding in (True, False):
+            for coding, repair in ((True, True), (True, False), (False, False)):
                 if not any(
                     "previous" in item
                     and bool(item.get("coding")) == coding
+                    and bool(item.get("repair")) == repair
                     and not item.get("pilot")
                     and item["summary"]["runs"] == item["size"]
                     for item in studies
                 ):
-                    archive = await asyncio.to_thread(published, coding)
+                    archive = await asyncio.to_thread(published, coding, repair)
                     if archive:
                         studies.append(archive)
             return data
@@ -208,10 +209,16 @@ def create_app(port=4321, runtime_factory=Runtime, history_factory=History, regi
             return Response(await asyncio.to_thread(usage_csv), media_type="text/csv")
         if name == "codex-routes.csv":
             from .hybrid import routes_csv
-            from .study import CODING, PUBLISHED, export_study
+            from .study import CODING, PUBLISHED, REPAIR, export_study
 
-            if batch in ("published", "published-coding"):
-                path = CODING if batch == "published-coding" else PUBLISHED
+            if batch in ("published", "published-coding", "published-repair"):
+                path = (
+                    REPAIR
+                    if batch == "published-repair"
+                    else CODING
+                    if batch == "published-coding"
+                    else PUBLISHED
+                )
                 if not path.is_file() or path.is_symlink() or path.resolve() != path:
                     return error("Study unavailable", 404)
                 return FileResponse(path, media_type="text/csv")
