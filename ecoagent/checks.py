@@ -123,13 +123,36 @@ def bounded(value):
     raise ValueError
 
 
-def expression(code, variables):
+def expression(code, variables, *, extended=False):
     """Interpret a bounded expression with direct dispatch to supported operations only."""
     if len(code) > 1500:
         raise ValueError
     tree = ast.parse(code, mode="eval")
     if sum(1 for _ in ast.walk(tree)) > 120:
         raise ValueError
+    # The extended scorer allows one bounded loop. No nesting, async iteration,
+    # arbitrary iterators, bytecode execution or writes to the caller's inputs.
+    loops = [n for n in ast.walk(tree) if isinstance(n, ast.comprehension)]
+    if len(loops) > 1 or (loops and not extended):
+        raise ValueError
+    bindings = {}
+
+    def collect(node):
+        (clause,) = node.generators
+        if clause.is_async or not isinstance(clause.target, ast.Name):
+            raise ValueError
+        seq = get(clause.iter)
+        if type(seq) not in (list, tuple, str) or len(seq) > 128:
+            raise ValueError
+        result = []
+        try:
+            for item in seq:
+                bindings[clause.target.id] = bounded(item)
+                if all(get(condition) for condition in clause.ifs):
+                    result.append(get(node.elt))
+        finally:
+            bindings.clear()
+        return result
 
     def get(n):
         return bounded(read(n))
@@ -138,7 +161,11 @@ def expression(code, variables):
         if isinstance(n, ast.Constant):
             return n.value
         if isinstance(n, ast.Name):
+            if n.id in bindings:
+                return bindings[n.id]
             return variables[n.id]
+        if extended and isinstance(n, ast.ListComp):
+            return collect(n)
         if isinstance(n, ast.IfExp):
             return get(n.body if get(n.test) else n.orelse)
         if isinstance(n, ast.UnaryOp):
@@ -166,6 +193,8 @@ def expression(code, variables):
                 return a + b
             if type(a) not in (int, float) or type(b) not in (int, float):
                 raise ValueError
+            if extended and isinstance(n.op, ast.LShift) and type(a) is type(b) is int and 0 <= b <= 64:
+                return a << b
             if isinstance(n.op, ast.Pow) and not (type(b) is int and -16 <= b <= 16):
                 raise ValueError
             return BINARY[type(n.op)](a, b)
@@ -180,6 +209,45 @@ def expression(code, variables):
             )
             return get(n.value)[key]
         if isinstance(n, ast.Call) and len(n.args) <= 6:
+            if extended and isinstance(n.func, ast.Name):
+                name = n.func.id
+                if name in variables or name in bindings:
+                    raise ValueError
+                if name == "next" and len(n.args) in (1, 2) and not n.keywords:
+                    source = n.args[0]
+                    if (
+                        isinstance(source, ast.Call)
+                        and isinstance(source.func, ast.Name)
+                        and source.func.id == "iter"
+                        and len(source.args) == 1
+                        and not source.keywords
+                    ):
+                        values = get(source.args[0])
+                    elif isinstance(source, ast.GeneratorExp):
+                        values = collect(source)
+                    else:
+                        raise ValueError
+                    if type(values) not in (list, tuple, str):
+                        raise ValueError
+                    default = get(n.args[1]) if len(n.args) > 1 else None
+                    if not values and len(n.args) == 1:
+                        raise ValueError
+                    return values[0] if values else default
+                reducers = {"sum": sum, "min": min, "max": max, "any": any, "all": all, "sorted": sorted}
+                if name in reducers and len(n.args) == 1 and not n.keywords:
+                    arg = n.args[0]
+                    values = collect(arg) if isinstance(arg, ast.GeneratorExp) else get(arg)
+                    return reducers[name](values)
+                if name == "len" and len(n.args) == 1 and not n.keywords:
+                    arg = n.args[0]
+                    if (
+                        isinstance(arg, ast.Call)
+                        and isinstance(arg.func, ast.Name)
+                        and arg.func.id == "set"
+                        and len(arg.args) == 1
+                        and not arg.keywords
+                    ):
+                        return len(set(get(arg.args[0])))
             if any(kw.arg not in ("default", "reverse", "ndigits", "maxsplit") for kw in n.keywords):
                 raise ValueError
             kwargs = {kw.arg: get(kw.value) for kw in n.keywords}
@@ -192,6 +260,14 @@ def expression(code, variables):
                 return CALLS[n.func.id](*args, **kwargs)
             if isinstance(n.func, ast.Attribute):
                 obj = get(n.func.value)
+                if (
+                    extended
+                    and type(obj) is int
+                    and n.func.attr == "bit_length"
+                    and not args
+                    and not kwargs
+                ):
+                    return obj.bit_length()
                 if type(obj) is str:
                     return TEXT[n.func.attr](obj, *args, **kwargs)
                 if type(obj) is list and n.func.attr == "count" and not kwargs:
@@ -269,11 +345,11 @@ def equal(a, b):
     return type(a) is type(b) and a == b
 
 
-def passes(code, checks):
+def passes(code, checks, *, extended=False):
     try:
         for data, expected in checks["cases"]:
             actual = (
-                expression(code, data)
+                expression(code, data, extended=extended)
                 if checks["language"] == "python"
                 else query(code, checks["schema"], data)
             )
