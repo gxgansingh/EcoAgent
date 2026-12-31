@@ -516,7 +516,9 @@ def _paired_summary(rows):
     ]
     return {
         field: summarize(fixed),
-        "changes": sum(r["initial"] != r[field]["initial"] for r in rows),
+        "changes": sum(r["final"] != r[field]["final"] for r in rows)
+        if rows[0].get("policy") == "compare-repair"
+        else sum(r["initial"] != r[field]["initial"] for r in rows),
         "used": sum(unique),
         "calls": sum(
             1 + int(r["final"] == "codex" or f["final"] == "codex") for r, f in zip(rows, fixed)
@@ -531,9 +533,13 @@ def study_group(query, family):
     return "trace" if family == "literal" else family
 
 
-def coding_labels():
+def coding_labels(repair=False):
     from .settings import load
 
+    if repair:
+        from .repair_study import labels
+
+        return labels()
     return [*load(ROOT / "data/coding-python.json"), *load(ROOT / "data/coding-sql.json")]
 
 
@@ -556,9 +562,16 @@ def routing_report(db):
         if rows[0]["policy"] == "compare-coding":
             suite = "coding"
             study["coding"] = True
+        elif rows[0]["policy"] == "compare-repair":
+            suite = "repair"
+            study.update(coding=True, repair=True)
         if suite not in labels:
             try:
-                tasks = coding_labels() if suite == "coding" else adaptive.cases(suite)
+                tasks = (
+                    coding_labels(suite == "repair")
+                    if suite in ("coding", "repair")
+                    else adaptive.cases(suite)
+                )
                 labels[suite] = {i: (case[0], case[1]) for i, case in enumerate(tasks, 1)}
             except (OSError, ValueError, TypeError, KeyError, IndexError):
                 labels[suite] = {}
@@ -575,7 +588,7 @@ def routing_report(db):
             row["label"], question = labels[suite].get(row["task"], (None, ""))
             if suite == "verified":
                 row["group"] = study_group(question, row["family"])
-            elif suite == "coding":
+            elif suite in ("coding", "repair"):
                 row["group"] = row["family"]
         study["rows"] = detail
         summaries.append(study)
@@ -583,6 +596,8 @@ def routing_report(db):
         suite = "verified" if row["previous"] else "holdout" if row["fixed"] else "routing"
         if row["policy"] == "compare-coding":
             suite = "coding"
+        if row["policy"] == "compare-repair":
+            suite = "repair"
         row["label"] = labels.get(suite, {}).get(row["task"], (None, ""))[0]
     # A pilot and its revision share a baseline. Include each comparison only
     # once in the combined view while retaining both separate study reports.
@@ -614,13 +629,18 @@ def routes_csv():
         )
         writer.writerow(
             [col[0] for col in cursor.description[:-1]]
-            + [prefix + k for prefix in ("fixed_", "phase5_", "phase6_") for k in fields]
+            + [prefix + k for prefix in ("fixed_", "phase5_", "phase6_", "phase7_") for k in fields]
         )
         for row in cursor:
             decoded = _decode(row)
             previous = decoded["previous"]
-            coding = decoded["policy"] == "compare-coding"
-            plans = (decoded["fixed"], None if coding else previous, previous if coding else None)
+            plans = (
+                decoded["fixed"],
+                *(
+                    previous if decoded["policy"] == mode else None
+                    for mode in ("compare-verified", "compare-coding", "compare-repair")
+                ),
+            )
             writer.writerow(
                 [
                     *row[:-1],
@@ -642,9 +662,7 @@ def describe(row):
             f"Baseline {row['baseline_tokens']:,} · saved {row['baseline_tokens'] - row['provider_tokens']:+,}"
         )
     if row["correct"] is not None:
-        metric = (
-            "Functional checks" if row.get("policy") in ("coding", "compare-coding") else "Exact match"
-        )
+        metric = "Functional checks" if row.get("policy") in codex.CODE_MODES else "Exact match"
         summary.append(f"{metric} · baseline {row['baseline_correct']} · routed {row['correct']}")
     return "\n".join(summary)
 
@@ -700,7 +718,7 @@ def _decode(record):
     row["attempts"] = json.loads(row["attempts"])
     # The existing fixed column stores the paired comparator, tagged by study policy.
     paired = json.loads(row["fixed"]) if row["fixed"] else None
-    new = row["policy"] in ("compare-verified", "compare-coding")
+    new = row["policy"] in ("compare-verified", "compare-coding", "compare-repair")
     row["fixed"] = None if new else paired
     row["previous"] = paired if new else None
     return row
@@ -720,7 +738,7 @@ def _freeze(cases, batch, resume, verify_run=False):
     return freeze_study(batch, version, len(cases), resume)
 
 
-def freeze_study(batch, version, size, resume):
+def freeze_study(batch, version, size, resume, *, sparse=False):
     with closing(codex._database()) as db, db:
         db.execute("BEGIN IMMEDIATE")
         if resume:
@@ -729,7 +747,12 @@ def freeze_study(batch, version, size, resume):
                 raise Invalid("Unknown adaptive batch or changed study inputs.")
             saved = db.execute(ROUTE_QUERY + " WHERE r.batch=? ORDER BY r.task", (batch,))
             rows = [_decode(row) for row in saved]
-            if [r["task"] for r in rows] != list(range(1, len(rows) + 1)):
+            indices = [r["task"] for r in rows]
+            if sparse and (
+                len(set(indices)) != len(indices) or any(i not in range(1, size + 1) for i in indices)
+            ):
+                raise Invalid("This study has inconsistent task history.")
+            if not sparse and indices != list(range(1, len(rows) + 1)):
                 raise Invalid("This study has inconsistent task history.")
             return json.loads(record["history"]), rows
         profile = adaptive.history(db)
