@@ -33,7 +33,8 @@ FIELDS = (
 TIMEOUT = 600
 SCORED_MODES = ("compare-route", "compare-adaptive", "compare-verified")
 ROUTE_MODES = ("route", "local-only", "adaptive", "verified", *SCORED_MODES)
-CODE_MODES = ("coding", "compare-coding")
+REPAIR_MODES = ("repair", "compare-repair")
+CODE_MODES = ("coding", "compare-coding", *REPAIR_MODES)
 MODES = (
     "standard",
     "preview",
@@ -192,6 +193,8 @@ def _database():
                   WHERE batch IS NOT NULL AND policy='compare-verified'""")
     db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS codex_coding_task ON codex_routes(batch,task)
                   WHERE batch IS NOT NULL AND policy='compare-coding'""")
+    db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS codex_repair_task ON codex_routes(batch,task)
+                  WHERE batch IS NOT NULL AND policy='compare-repair'""")
     return db
 
 
@@ -538,13 +541,17 @@ def run_codex(
         "timeout": timeout,
     }
     if checks is not None and mode not in CODE_MODES:
-        raise Invalid("Use coding or compare-coding with functional checks.")
+        raise Invalid("Use a coding or repair mode with functional checks.")
     if mode in ROUTE_MODES:
         from .hybrid import route
 
         return route(prompt, mode, options, engine, expected, progress)
     if expected is not None:
         raise Invalid("Reference answers are supported only for routing comparisons.")
+    if mode in REPAIR_MODES:
+        from .repair import run
+
+        return run(prompt, mode, options, engine, checks, progress)
     if mode in CODE_MODES:
         from .coding import run
 
@@ -680,6 +687,10 @@ def cli(args):
             raise Invalid("--recheck requires --coding.")
         if args.command == "codex-calibrate":
             print(encode(calibrate(progress)))
+        elif args.repair:
+            from .repair_study import benchmark as repair_benchmark
+
+            print(encode(repair_benchmark(progress, args.resume)))
         elif args.coding:
             from .coding_study import benchmark as coding_benchmark
 
