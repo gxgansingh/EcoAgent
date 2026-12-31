@@ -193,6 +193,20 @@ def check(browser, url):
         assert "capacity" in calls.call_args.args[1]
         assert "cases" not in calls.call_args.args[1]
         page.wait_for_selector("#routingStats:has-text('4/4')")
+        page.select_option("#routeMode", "repair")
+        page.click("#pythonExample")
+        assert "queue" in page.input_value("#codingChecks")
+        page.click("#codexRun")
+        page.wait_for_selector("#codexResult:has-text('queue[0]')")
+        assert "Routed Correct" in page.inner_text("#codexResult")
+        assert calls.call_count == 10
+        page.wait_for_selector("#codexRun:enabled")
+        page.select_option("#routeMode", "compare-repair")
+        page.click("#codexRun")
+        page.wait_for_selector("#routingStats:has-text('5/5')")
+        assert calls.call_count == 11
+        assert "queue" in calls.call_args.args[1]
+        assert "Rejected draft" not in calls.call_args.args[1]
         responsive()
         page.click(".cli-options label:first-child")
         page.reload()
