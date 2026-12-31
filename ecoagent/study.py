@@ -2,6 +2,7 @@
 
 import csv
 import io
+import json
 from contextlib import closing
 
 from . import adaptive, codex
@@ -10,6 +11,7 @@ from .settings import ROOT, Invalid
 
 PUBLISHED = ROOT / "docs" / "CODEX-VERIFIED.csv"
 CODING = ROOT / "docs" / "CODEX-CODING.csv"
+REPAIR = ROOT / "docs" / "CODEX-REPAIR.csv"
 
 
 def export_study(batch):
@@ -20,14 +22,19 @@ def export_study(batch):
         db.execute("BEGIN")
         records = db.execute(
             ROUTE_QUERY
-            + " WHERE r.batch=? AND r.policy IN ('compare-verified','compare-coding') ORDER BY r.task",
+            + " WHERE r.batch=? AND r.policy IN ('compare-verified','compare-coding','compare-repair') ORDER BY r.task",
             (batch,),
         ).fetchall()
         if not records:
             raise Invalid("No verified or coding study found for that batch.")
-        coding = records[0]["policy"] == "compare-coding"
+        repair = records[0]["policy"] == "compare-repair"
+        coding = repair or records[0]["policy"] == "compare-coding"
         prior, current = ("phase6", "phase7") if coding else ("phase5", "phase6")
-        cases = coding_labels() if coding else adaptive.cases("verified")
+        if repair:
+            prior, current = "phase7", "phase8"
+        cases = (
+            coding_labels(True) if repair else coding_labels() if coding else adaptive.cases("verified")
+        )
         recorded = set()
         for record in records:
             r = _decode(record)
@@ -48,8 +55,27 @@ def export_study(batch):
                 for model in ("small", "large"):
                     attempts = [a for a in r["attempts"] if a["model"] == model]
                     for field in ("input", "output", "ms"):
-                        data[f"phase7_{model}_{field}"] = sum(a[field] for a in attempts)
-                if (
+                        data[f"{current}_{model}_{field}"] = sum(a[field] for a in attempts)
+                if repair:
+                    old = r["previous"]
+                    # Both policies may share the same fallback, never the control.
+                    ids = {r["baseline_id"]}
+                    if not r["baseline_id"] or (
+                        r["provider_id"] and r["provider_id"] != old["provider_id"]
+                    ):
+                        raise Invalid("Inconsistent repair provider references.")
+                    for plan in (old, r):
+                        provider = plan["provider_id"]
+                        if bool(provider) != (plan["final"] == "codex") or provider == r["baseline_id"]:
+                            raise Invalid("A control cannot be used as a fallback.")
+                        if provider:
+                            ids.add(provider)
+                    if ids & recorded:
+                        raise Invalid("Reused provider ID across tasks.")
+                    recorded.update(ids)
+                    data["phase8_attempt_metrics"] = json.dumps(r["attempts"], separators=(",", ":"))
+                    data["phase8_saved_vs_phase7"] = old["provider_tokens"] - r["provider_tokens"]
+                elif (
                     r["previous"]["provider_id"] != r["baseline_id"]
                     or r["provider_id"] == r["baseline_id"]
                     or r["previous"]["correct"] != r["baseline_correct"]
@@ -111,11 +137,14 @@ def _read_policy(record, prefix):
     }
 
 
-def published(coding=False):
+def published(coding=False, repair=False):
     """Serve the checked-in CSV read-only, separate from usage totals and learned outcomes."""
     try:
-        path = CODING if coding else PUBLISHED
+        coding = coding or repair
+        path = REPAIR if repair else CODING if coding else PUBLISHED
         prior, current = ("phase6_", "phase7_") if coding else ("phase5_", "phase6_")
+        if repair:
+            prior, current = "phase7_", "phase8_"
         if not path.is_file() or path.is_symlink() or path.stat().st_size > 1024 * 1024:
             return None
         rows = []
@@ -137,20 +166,33 @@ def published(coding=False):
                     }
                 )
                 if coding:
-                    rows[-1]["policy"] = "compare-coding"
+                    rows[-1]["policy"] = "compare-repair" if repair else "compare-coding"
                     rows[-1]["duration_ms"] = int(record["route_ms"])
-                    for attempt in rows[-1]["attempts"]:
-                        for field in ("input", "output", "ms"):
-                            attempt[field] = int(record[f"phase7_{attempt['model']}_{field}"])
+                    if repair:
+                        attempts = json.loads(record["phase8_attempt_metrics"])
+                        if [a["model"] for a in attempts] != record["phase8_attempts"].split():
+                            return None
+                        for field in ("input", "output"):
+                            if sum(a[field] for a in attempts) != int(record["phase8_local_" + field]):
+                                return None
+                        rows[-1]["attempts"] = attempts
+                    else:
+                        for attempt in rows[-1]["attempts"]:
+                            for field in ("input", "output", "ms"):
+                                attempt[field] = int(record[f"phase7_{attempt['model']}_{field}"])
                     rows[-1]["previous"].update(
                         checks=int(record["checks"]),
                         hidden=int(record["hidden"]),
                         revision=record["revision"],
                     )
-        if not rows or len(rows) != len(coding_labels() if coding else adaptive.cases("verified")):
+        cases = (
+            coding_labels(True) if repair else coding_labels() if coding else adaptive.cases("verified")
+        )
+        if not rows or len(rows) != len(cases):
             return None
         return {
-            "id": "published-coding" if coding else "published",
+            "id": "published-repair" if repair else "published-coding" if coding else "published",
+            "repair": repair,
             "coding": coding,
             "published": True,
             "timestamp": rows[0]["timestamp"],
