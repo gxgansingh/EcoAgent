@@ -1359,7 +1359,10 @@ const cliMode = () => {
   if (mode === 'optimize' && !$('cliCache').checked) return 'fresh'
   return mode
 }
+const codingModes = ['coding', 'compare-coding', 'repair', 'compare-repair']
 const cliHints = {
+  repair: 'Check Python or SQLite locally. Qwen 4B can revise a failed draft twice before a read-only Codex handoff.',
+  'compare-repair': 'Test local repair against a separate Codex answer. The checks stay on this device.',
   route: 'Choose a local model or Codex. Weak local answers can escalate to Codex.',
   adaptive: 'Use past results for this task type. Limited history falls back to automatic routing.',
   verified: 'Check supported source lookups and code traces locally. Unresolved tasks can go to Codex.',
@@ -1385,7 +1388,7 @@ function refreshCodexControls() {
   const mode = cliMode()
   const scoring = ['compare-route', 'compare-adaptive', 'compare-verified'].includes(mode)
   const automatic = ['route', 'adaptive', 'verified'].includes(mode)
-  const coding = ['coding', 'compare-coding'].includes(mode)
+  const coding = codingModes.includes(mode)
   $('routeOptions').hidden = !(scoring || automatic || coding || mode === 'local-only')
   $('codingOptions').hidden = !coding
   $('codingChecks').disabled = $('pythonExample').disabled = $('sqlExample').disabled = running
@@ -1401,7 +1404,7 @@ function refreshCodexControls() {
   $('codexPreview').disabled = !!busy || !prompt.value.trim()
   $('codexExample').disabled = running
   $('codexCount').textContent = format(prompt.value.length) + ' / 24,000'
-  const available = mode === 'local-only' || mode === 'coding' ? state.ready : (codexInstalled || (automatic && state.ready))
+  const available = ['local-only', 'coding', 'repair'].includes(mode) ? state.ready : (codexInstalled || (automatic && state.ready))
   const waitForLocal = !state.ready && (coding || scoring || (automatic && state.loading))
   $('codexRun').disabled = !running && (!!busy || !available || waitForLocal || !prompt.value.trim() ||
     (coding && !$('codingChecks').value.trim()))
@@ -1411,6 +1414,7 @@ function refreshCodexControls() {
     adaptive: 'Route adaptively', 'compare-adaptive': 'Compare adaptive',
     verified: 'Verify and route', 'compare-verified': 'Compare verified',
     coding: 'Test and route', 'compare-coding': 'Compare coding',
+    repair: 'Test and repair', 'compare-repair': 'Compare Phase 8',
     fresh: 'Run fresh', compare: 'Compare 2 runs', 'compare-optimized': 'Compare 3 runs'}[mode]
   html('codexRun', running ? icon('square') + 'Stop Codex' : icon('play') + label + ' <kbd>Ctrl ↵</kbd>')
 }
@@ -1570,11 +1574,12 @@ const routeNames = {small: 'Qwen 0.6B', large: 'Qwen 4B', codex: 'Codex', static
 const routeMark = (v) => v == null ? '—' : v ? 'Correct' : 'Miss'
 function routePath(r) {
   if (r.final === 'static') return routeNames.static
-  const paths = r.attempts.map((a) => routeNames[a.model])
+  const paths = r.attempts.map((a) => a.repair ? '4B repair' : routeNames[a.model])
   if (r.final === 'codex') paths.push('Codex')
   return paths.join(paths.length === 2 && r.initial === r.final ? ' + ' : ' → ')
 }
 function comparisonPolicies(study) {
+  if (study?.repair) return {prior: 'Phase 7', current: 'Phase 8', key: 'previous', control: study.previous}
   if (study?.coding) return {prior: 'Phase 6', current: 'Phase 7', key: 'previous', control: study.previous}
   if (study?.previous) return {prior: 'Phase 5', current: 'Phase 6', key: 'previous', control: study.previous}
   if (study?.fixed) return {prior: 'Fixed', current: 'Adaptive', key: 'fixed', control: study.fixed}
@@ -1592,8 +1597,9 @@ function showRouting(data) {
   select.hidden = !data.studies.length
   select.replaceChildren(new Option('All routed tasks', 'all'), ...data.studies.map((item) =>
     new Option((item.published ? 'Published · ' : '') +
-      (item.pilot ? 'Coding pilot' : item.coding ? 'Coding' : item.previous ? 'Verified' : item.fixed ? 'Adaptive' : 'Fixed') + ' · ' +
-      item.summary.runs + ' tasks · ' + date(item.timestamp), item.id)))
+      (item.repair ? 'Phase 8 · Repair' : item.pilot ? 'Coding pilot' : item.coding ? 'Coding' : item.previous ? 'Verified' : item.fixed ? 'Adaptive' : 'Fixed') + ' · ' +
+      item.summary.runs + ' tasks · ' +
+      (item.repair ? new Date(item.timestamp).toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'}) : date(item.timestamp)), item.id)))
   if (data.studies.some((item) => item.id === choice)) select.value = choice
   else if (!latest && !choice && data.studies.some((item) => item.published)) select.value = data.studies.find((s) => s.published).id
   showStudy()
@@ -1631,7 +1637,7 @@ function policyScores(study, accuracy) {
     '<div><span>' + name + ' accuracy</span><strong>' + accuracy(score) + '</strong><small>' +
     (policy ? format(policy.local_input + policy.local_output) + ' Qwen tokens · ' +
       format(policy.retries) + (policy.retries === 1 ? ' escalation' : ' escalations') :
-      study.coding ? 'Shared with Phase 6' : 'Independent baseline') + '</small></div>'
+      study.coding && !study.repair ? 'Shared with Phase 6' : 'Independent baseline') + '</small></div>'
   const delta = s.correct - control.correct
   const extra = s.savings.after - control.savings.after
   const reduction = control.savings.after && extra ? ' (' + percent(Math.abs(extra) / control.savings.after) + ')' : ''
@@ -1640,7 +1646,11 @@ function policyScores(study, accuracy) {
   if (study.coding) {
     const local = s.mix.small + s.mix.large
     const accepted = study.rows.filter((r) => r.final !== 'codex' && r.correct).length
-    return cards + '<p class="policy-change"><b>Qwen completed ' + local + ' of ' + s.runs +
+    const saved = study.repair ? '<div class="repair-impact"><div><span>Codex tokens saved vs Phase 7</span><b>' +
+      format(extra ? -extra : 0) + reduction + '</b></div><div><span>Additional local completions</span><b>' +
+      format(control.mix.codex - s.mix.codex) + '</b></div><div><span>Change in tasks passed</span><b>' +
+      (delta > 0 ? '+' : '') + format(delta) + '</b></div></div>' : ''
+    return cards + saved + '<p class="policy-change"><b>Qwen completed ' + local + ' of ' + s.runs +
       ' tasks locally (' + percent(local / s.runs) + ').</b> ' +
       (local ? accepted + ' of those passed all checks. ' : '') +
       'Codex handled ' + s.mix.codex + ' tasks.</p>' +
@@ -1656,6 +1666,9 @@ function policyScores(study, accuracy) {
 
 function showTaskGroups(study, families) {
   const codingTypes = {
+    'py-commerce': 'Python · Commerce', 'py-text': 'Python · Parsing',
+    'py-sequences': 'Python · Collections', 'sql-catalog': 'SQLite · Catalog',
+    'sql-metrics': 'SQLite · Reporting', 'sql-logistics': 'SQLite · Logistics',
     'py-numeric': 'Python · Resource metrics', 'py-data': 'Python · Data handling',
     'py-logic': 'Python · Logic and fixes', 'sql-filter': 'SQLite · Filters',
     'sql-group': 'SQLite · Aggregates', 'sql-analytics': 'SQLite · Joins and analytics'
@@ -1696,7 +1709,7 @@ function showTaskGroups(study, families) {
   }
   html('routeGroupStats', wrapTable(labels, scores) + detail +
     '<p class="note">' + (misses.length ? current + ' missed the reference on ' + misses.join(', ') + '.' :
-      (study.coding ? 'All Phase 7 answers passed the routing and held-out checks.' :
+      (study.coding ? 'All ' + current + ' answers passed the routing and held-out checks.' :
         'All ' + current + ' answers matched the references.')) + '</p>')
 }
 
@@ -1709,13 +1722,32 @@ function verifiedChecks(study) {
     const revised = rows.filter((r) => r.previous.revision === 'rechecked').length
     const reuse = unchanged || revised ? '<p class="note">Revised study · ' + unchanged +
       ' original decisions retained, ' + revised + ' rechecked with fresh calls against the original controls.</p>' : ''
-    return '<p class="note verified-counts">Accuracy requires every case to pass. ' +
+    const accounting = study.repair
+      ? 'Both policies share identical drafts and identical fallbacks within a task. Codex controls are independent. '
+      : 'Phase 6 sent every task directly to Codex. Both controls share the same call per task. '
+    const gains = rows.filter((r) => r.previous.final === 'codex' && r.final !== 'codex')
+    const revisedCount = gains.filter((r) => r.attempts.some((a) => a.repair)).length
+    let sensitivity = ''
+    if (study.repair && rows.length > 2) {
+      const ordered = [...rows].sort((a, b) => a.baseline_tokens - b.baseline_tokens)
+      const largest = ordered.at(-1)
+      const other = s.savings.before - largest.baseline_tokens
+      if (other && largest.baseline_tokens > 5 * ordered[Math.floor(ordered.length / 2)].baseline_tokens) {
+        const fraction = 1 - (s.savings.after - largest.provider_tokens) / other
+        sensitivity = '<p class="note">The largest Codex control, ' + esc(largest.label) + ', used ' +
+          format(largest.baseline_tokens) + ' tokens and is included above. Excluding that task, Phase 8 used ' +
+          percent(Math.abs(fraction)) + (fraction >= 0 ? ' fewer' : ' more') + ' Codex tokens than the control.</p>'
+      }
+    }
+    const resolved = study.repair && gains.length ? '<p class="note">Of the additional local completions, ' + format(revisedCount) +
+      ' used a revised draft and ' + format(gains.length - revisedCount) + ' passed the extended checker.</p>' : ''
+    return resolved + '<p class="note verified-counts">Accuracy requires every case to pass. ' +
       format(total('checks')) + ' cases guided routing and ' + format(total('hidden')) +
       ' were reserved for scoring. Qwen used ' + format(s.local_input) + ' input and ' +
       format(s.local_output) + ' output tokens, including retries.</p>' +
-      '<p class="note">Phase 6 sent every task directly to Codex. Both controls share the same call per task. ' +
+      '<p class="note">' + accounting +
       'The comparison includes ' + format(study.used) + ' Codex tokens across ' +
-      format(study.calls) + ' calls.</p>' + reuse
+      format(study.calls) + ' calls.</p>' + reuse + sensitivity
   }
   const checks = study.rows.filter((r) => r.attempts.length)
   const count = (key) => checks.filter((r) => r.attempts.some((a) => a.model === key)).length
@@ -1735,7 +1767,7 @@ function showStudy() {
   $('publishedNotice').hidden = !selected?.published
   $('adaptiveDetails').hidden = !!selected?.published || !!selected?.coding
   $('routeExport').href = '/api/codex-routes.csv' + (customExport ? '?batch=' + encodeURIComponent(selected.id) : '')
-  $('routeExport').download = selected?.coding ? 'EcoAgent-coding.csv' : customExport ? 'EcoAgent-verified.csv' : 'EcoAgent-routing.csv'
+  $('routeExport').download = selected?.repair ? 'EcoAgent-repair.csv' : selected?.coding ? 'EcoAgent-coding.csv' : customExport ? 'EcoAgent-verified.csv' : 'EcoAgent-routing.csv'
   $('routeExport').lastChild.textContent = customExport ? 'Study CSV' : 'Routing CSV'
   showAdaptiveHistory(data, selected)
   showTaskGroups(selected, data.families)
@@ -1754,7 +1786,7 @@ function showStudy() {
     (pair.saved < 0 ? 'more' : pair.saved ? 'fewer' : 'change in') + ' Codex tokens</div>' +
     '<b>' + format(Math.abs(pair.saved)) + (pair.saved < 0 ? ' additional tokens' : ' tokens saved') + '</b>' +
     '<p class="note">' + (control ? format(n) + ' of ' + format(selected.size) +
-    (selected.coding ? ' coding tasks · ' : ' held-out tasks · ') +
+    (selected.repair ? ' unseen tasks · ' : selected.coding ? ' coding tasks · ' : ' held-out tasks · ') +
     (n === selected.size ? 'Complete' : 'Partial') : format(n) + ' matched ' + (n === 1 ? 'task' : 'tasks') +
     ' · ' + format(s.retries) + (s.retries === 1 ? ' escalation' : ' escalations')) +
     '</p></div><div class="cli-bars">' + bar('Codex only', pair.before, 'cli-base') +
@@ -1797,9 +1829,9 @@ function showRouteAnswer({ routing: r, answer, error, baseline, comparison }) {
   $('codexResult').hidden = false
   const feedback = r.attempts.filter((a) => a.issue).map((a) =>
     '<p class="note">' + routeNames[a.model] + ' · ' + esc(a.issue) + '</p>').join('')
-  const scored = r.correct == null ? '' : '<p>' + (r.policy.includes('coding') ? 'Functional checks' : 'Exact match') +
+  const scored = r.correct == null ? '' : '<p>' + (codingModes.includes(r.policy) ? 'Functional checks' : 'Exact match') +
     ' · ' + (baseline ? 'Codex ' + routeMark(r.baseline_correct) + ' → ' : '') + 'Routed ' + routeMark(r.correct) + '</p>'
-  const failed = r.policy.includes('coding') && !r.correct
+  const failed = codingModes.includes(r.policy) && !r.correct
   html('codexResult', '<div class="between"><h2>' + icon('git-fork') + esc(routePath(r)) +
     '</h2><span class="cli-tag ' + (failed ? 'failed' : 'ok') + '">' +
     (failed ? 'Checks failed' : r.final === 'codex' ? 'Provider' : 'Local answer') +
@@ -1903,9 +1935,14 @@ function codingExample(prompt, checks) {
   $('codexPrompt').oninput()
   $('codexPrompt').focus()
 }
-$('pythonExample').onclick = () => codingExample(
-  'Implement a Python expression for the number of free slots. Subtract busy from capacity and clamp at zero.',
-  {language: 'python', cases: [[{capacity: 8, busy: 5}, 3], [{capacity: 4, busy: 7}, 0], [{capacity: 0, busy: 0}, 0]]})
+$('pythonExample').onclick = () => {
+  if (cliMode().endsWith('repair')) {
+    return codingExample('Implement the first entry of a queue represented by a list. Return None when no entry is available.',
+      {language: 'python', cases: [[{queue: [3, 5, 2]}, 3], [{queue: []}, null], [{queue: [0]}, 0], [{queue: [4, 6]}, 4]]})
+  }
+  codingExample('Implement a Python expression for the number of free slots. Subtract busy from capacity and clamp at zero.',
+    {language: 'python', cases: [[{capacity: 8, busy: 5}, 3], [{capacity: 4, busy: 7}, 0], [{capacity: 0, busy: 0}, 0]]})
+}
 $('sqlExample').onclick = () => codingExample(
   'Write a SQLite query listing the names of jobs with status pending. Sort by name.',
   {language: 'sqlite', schema: {jobs: {name: 'TEXT', status: 'TEXT'}}, cases: [
@@ -1954,7 +1991,7 @@ async function runCodex(mode) {
     mode === 'preview' || $('routeOptions').hidden ? 'Searching local files…' : 'Choosing a model…')
   try {
     const request = { query: $('codexPrompt').value }
-    if (['coding', 'compare-coding'].includes(mode)) {
+    if (codingModes.includes(mode)) {
       try { request.checks = JSON.parse($('codingChecks').value) }
       catch { throw new Error('The local checks need valid JSON. Load an example to see the format.') }
     }
