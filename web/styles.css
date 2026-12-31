@@ -1632,6 +1632,22 @@ progress {
 .policy-scores small {
   font-size: 12px;
 }
+.repair-impact {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 14px;
+  margin-top: 16px;
+  border-radius: 10px;
+  background: #f1f7f4;
+  padding: 14px 16px;
+}
+.repair-impact span { color: var(--muted); font-size: 12px; }
+.repair-impact b { display: block; color: var(--ink); font-size: 17px; margin-top: 3px; }
+@media (max-width: 680px) {
+  .repair-impact { grid-template-columns: 1fr; gap: 8px; }
+  .repair-impact div { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .repair-impact b { font-size: 14px; text-align: right; }
+}
 .policy-scores div:last-child strong, .meets-target {
   color: var(--green);
 }
