@@ -141,6 +141,8 @@ def main():
         ("compare-verified", "Compare Codex with verified routing, read-only"),
         ("coding", "Check local Python or SQLite answers before falling back to Codex"),
         ("compare-coding", "Measure checked coding against a separate Codex call"),
+        ("repair", "Check and revise local coding answers before a read-only Codex handoff"),
+        ("compare-repair", "Compare local repair with an independent Codex call"),
     ]:
         modes.add_argument(
             "--" + option, dest="mode", action="store_const", const=option, help=description
@@ -157,6 +159,9 @@ def main():
         "codex-route-bench", help="Run the nine-task routing study or held-out test"
     )
     suite = study.add_mutually_exclusive_group()
+    suite.add_argument(
+        "--repair", action="store_true", help="120 unseen Python and SQL tasks, 120 to 240 Codex calls"
+    )
     suite.add_argument("--adaptive", action="store_true", help="40 held-out tasks, 40 to 80 Codex calls")
     suite.add_argument("--verified", action="store_true", help="72 new tasks, 72 to 144 Codex calls")
     suite.add_argument(
