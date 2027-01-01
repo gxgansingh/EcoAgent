@@ -517,7 +517,7 @@ def _paired_summary(rows):
     return {
         field: summarize(fixed),
         "changes": sum(r["final"] != r[field]["final"] for r in rows)
-        if rows[0].get("policy") == "compare-repair"
+        if rows[0].get("policy") in ("compare-repair", "compare-refine")
         else sum(r["initial"] != r[field]["initial"] for r in rows),
         "used": sum(unique),
         "calls": sum(
@@ -533,9 +533,13 @@ def study_group(query, family):
     return "trace" if family == "literal" else family
 
 
-def coding_labels(repair=False):
+def coding_labels(repair=False, *, refine=False):
     from .settings import load
 
+    if refine:
+        from .refine_study import labels
+
+        return labels()
     if repair:
         from .repair_study import labels
 
@@ -562,14 +566,14 @@ def routing_report(db):
         if rows[0]["policy"] == "compare-coding":
             suite = "coding"
             study["coding"] = True
-        elif rows[0]["policy"] == "compare-repair":
-            suite = "repair"
-            study.update(coding=True, repair=True)
+        elif rows[0]["policy"] in ("compare-repair", "compare-refine"):
+            suite = rows[0]["policy"].removeprefix("compare-")
+            study.update(coding=True, repair=True, refine=suite == "refine")
         if suite not in labels:
             try:
                 tasks = (
-                    coding_labels(suite == "repair")
-                    if suite in ("coding", "repair")
+                    coding_labels(suite == "repair", refine=suite == "refine")
+                    if suite in ("coding", "repair", "refine")
                     else adaptive.cases(suite)
                 )
                 labels[suite] = {i: (case[0], case[1]) for i, case in enumerate(tasks, 1)}
@@ -588,7 +592,7 @@ def routing_report(db):
             row["label"], question = labels[suite].get(row["task"], (None, ""))
             if suite == "verified":
                 row["group"] = study_group(question, row["family"])
-            elif suite in ("coding", "repair"):
+            elif suite in ("coding", "repair", "refine"):
                 row["group"] = row["family"]
         study["rows"] = detail
         summaries.append(study)
@@ -596,8 +600,8 @@ def routing_report(db):
         suite = "verified" if row["previous"] else "holdout" if row["fixed"] else "routing"
         if row["policy"] == "compare-coding":
             suite = "coding"
-        if row["policy"] == "compare-repair":
-            suite = "repair"
+        if row["policy"] in ("compare-repair", "compare-refine"):
+            suite = row["policy"].removeprefix("compare-")
         row["label"] = labels.get(suite, {}).get(row["task"], (None, ""))[0]
     # A pilot and its revision share a baseline. Include each comparison only
     # once in the combined view while retaining both separate study reports.
@@ -629,7 +633,11 @@ def routes_csv():
         )
         writer.writerow(
             [col[0] for col in cursor.description[:-1]]
-            + [prefix + k for prefix in ("fixed_", "phase5_", "phase6_", "phase7_") for k in fields]
+            + [
+                prefix + k
+                for prefix in ("fixed_", "phase5_", "phase6_", "phase7_", "phase8_")
+                for k in fields
+            ]
         )
         for row in cursor:
             decoded = _decode(row)
@@ -638,7 +646,12 @@ def routes_csv():
                 decoded["fixed"],
                 *(
                     previous if decoded["policy"] == mode else None
-                    for mode in ("compare-verified", "compare-coding", "compare-repair")
+                    for mode in (
+                        "compare-verified",
+                        "compare-coding",
+                        "compare-repair",
+                        "compare-refine",
+                    )
                 ),
             )
             writer.writerow(
@@ -718,7 +731,7 @@ def _decode(record):
     row["attempts"] = json.loads(row["attempts"])
     # The existing fixed column stores the paired comparator, tagged by study policy.
     paired = json.loads(row["fixed"]) if row["fixed"] else None
-    new = row["policy"] in ("compare-verified", "compare-coding", "compare-repair")
+    new = row["policy"] in ("compare-verified", "compare-coding", "compare-repair", "compare-refine")
     row["fixed"] = None if new else paired
     row["previous"] = paired if new else None
     return row
