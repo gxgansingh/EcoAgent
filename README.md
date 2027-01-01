@@ -40,6 +40,8 @@ Open [Codex CLI](http://127.0.0.1:4321/#codex) after starting the dashboard, or 
 | Route → Compare coding | `--compare-coding --checks FILE` | Compare checked routing with an independent read-only Codex call. Uses one or two provider calls. |
 | Route → Phase 8 | `--repair --checks FILE` | Check the original drafts and ask Qwen 4B for up to two local revisions before a read-only Codex handoff. |
 | Route → Compare Phase 8 | `--compare-repair --checks FILE` | Measure the repaired path against a fresh Codex control using the same prompt and tests. |
+| Route → Phase 9 | `--refine --checks FILE` | Check exact allowlists and bounded Python sequences. Give Qwen one additional targeted revision on an unresolved Python or SQLite task. |
+| Route → Compare Phase 9 | `--compare-refine --checks FILE` | Measure Phase 9 against an independent Codex call. Checks stay local. |
 | Route → Local only | `--local-only` | Use Qwen only. Stops if verification fails or the task requires tools. |
 | Route → Compare routing | `--compare-route` | A fresh Codex baseline and an independent routed attempt use one or two provider calls. Add a reference for local exact-match scoring. |
 | Compare | `--compare` | Two fresh read-only runs use the same task and working directory. Both count toward account usage. |
@@ -93,6 +95,32 @@ Open **Codex CLI → Route → Verified**. The two source lookup regressions now
 The [72-task report](docs/CODEX-VERIFIED.md) compares Codex alone with the original Phase 5 policy and Phase 6 on the same questions. In **Task routing**, expand **Results by task type** and **Study decisions**. **Study CSV** contains all three policies. A fresh installation can display the [published counters](docs/CODEX-VERIFIED.csv) independently of its own usage and learning history. Choose **All routed tasks** for live totals and the original routing export.
 
 Run `.\ecoagent.cmd codex-route-bench --verified` to repeat the study with your current profile. It uses **72–144 real Codex calls**. Use `--verified --resume <batch>` to continue an interrupted run. Export the counters with `.\ecoagent.cmd codex-routes --study <batch>`. The older nine-task and 40-task benchmarks retain their original policies for comparison.
+
+## Phase 9 · Checked Python sequences and SQL analytics
+
+Phase 9 passed **139/144 unseen tasks (96.5%)**, matching direct Codex. It retained all 137 Phase 8 passes and added two. Qwen handled **114 tasks** locally, up from 82. The four earlier failures passed their separate local replay with zero Codex calls.
+
+| Same 144 tasks | Passed | Codex calls | Codex tokens | Qwen tokens |
+| --- | ---: | ---: | ---: | ---: |
+| Codex alone | 139 | 144 | 1,967,604 | 0 |
+| Phase 8 | 137 | 62 | 847,445 | 59,422 |
+| Phase 9 | 139 | 30 | 410,451 | 66,775 |
+
+Phase 9 saved **436,994 Codex tokens (51.6%)** compared with Phase 8 and **1,557,153 (79.1%)** compared with direct Codex. Qwen token use increased by 12.4%. The two top-scoring policies missed different tasks. The full comparison used 206 real Codex calls and 2,815,049 provider tokens, including cached input.
+
+Open **Codex CLI → Task routing → Phase 9** to explore the [results](docs/CODEX-REFINE.csv), the [four earlier regressions](docs/CODEX-REFINE-REGRESSIONS.csv) and the five new misses. The [study report](docs/CODEX-REFINE.md) covers task-level differences, cached inputs, timing and limitations.
+
+To try a request, choose **Codex CLI → Route → Phase 9** and select **Python example** or **SQLite example**. The terminal accepts the same JSON checks as the earlier coding modes. Phase 9 verifies exact categories, bounded comprehensions with paired or indexed inputs, and extrema on empty sequences. It can prompt Qwen 4B once more with guidance about sequence operations or SQL windows. If the checks still fail, it hands off the original request to Codex in read-only mode.
+
+```powershell
+$checks = Join-Path $env:TEMP "ecoagent-peak.json"
+'{"language":"python","cases":[[{"samples":[-8,3]},8],[{"samples":[]},0],[{"samples":[0]},0],[{"samples":[4,-6,10]},10]]}' | Set-Content -Encoding utf8 $checks
+.\ecoagent.cmd codex --refine --checks $checks "Return the largest absolute sensor value or 0 for an empty list."
+```
+
+- Use `--compare-refine` to measure a second, independent Codex answer.
+- Replay the four earlier failures locally with `.\.venv\Scripts\python.exe -m tests.refine_regressions`.
+- Start a fresh paired run with `.\ecoagent.cmd codex-route-bench --refine`. A full run uses **144–288 real Codex calls**. Resume with `--refine --resume <batch>` and export with `.\ecoagent.cmd codex-routes --study <batch>`.
 
 ## Phase 8 · Local coding repair
 
@@ -212,6 +240,7 @@ The optional live dashboard test uses installed Chrome and a temporary database.
 | Qwen and Codex routing | [Router and verifier](ecoagent/hybrid.py), [study tasks](data/codex-routing.json), [report](docs/CODEX-ROUTING.md), [tests](tests/test_hybrid.py) |
 | Checked coding | [Policy](ecoagent/coding.py), [functional checks](ecoagent/checks.py), [study](ecoagent/coding_study.py), [report](docs/CODEX-CODING.md), [tests](tests/test_coding.py) |
 | Local repair | [Policy](ecoagent/repair.py), [paired study](ecoagent/repair_study.py), [report](docs/CODEX-REPAIR.md), [tests](tests/test_repair.py) |
+| Phase 9 | [Policy](ecoagent/refine.py), [sequence checks](ecoagent/sequence_checks.py), [workloads](ecoagent/refine_study.py), [report](docs/CODEX-REFINE.md), [tests](tests/test_refine.py) |
 | Inference | [llama.cpp adapter](ecoagent/inference.py), [model pins](config/models.json), [runtime checksums](config/runtime.json) |
 | Search and routing | [FAISS and BM25](ecoagent/retrieval.py), [router](ecoagent/routing.py), [verifier](ecoagent/agent.py) |
 | Arithmetic | [Bounded expression parser and exact number formatting](ecoagent/arithmetic.py) |
