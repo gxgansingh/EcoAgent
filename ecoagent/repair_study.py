@@ -123,20 +123,31 @@ def tasks():
     return cases
 
 
-def benchmark(progress, resume=None):
-    cases = tasks()
+def benchmark(progress, resume=None, *, refining=False):
+    sources = ["checks.py", "coding.py", "repair.py"]
+    if refining:
+        from . import refine as policy
+        from . import refine_study
+
+        suite = "refine"
+        sources.extend(("sequence_checks.py", "refine.py", "refine_study.py"))
+        cases = refine_study.tasks()
+    else:
+        policy = repair
+        suite = "repair"
+        cases = tasks()
     batch = resume or str(uuid.uuid4())
     version = fingerprint(
         [
-            "repair-v1",
+            f"{suite}-v1",
             cases,
             sha256(ROOT / "config/models.json"),
-            [sha256(ROOT / "ecoagent" / f) for f in ("checks.py", "coding.py", "repair.py")],
+            [sha256(ROOT / "ecoagent" / f) for f in sources],
         ]
     )
     _, rows = hybrid.freeze_study(batch, version, len(cases), resume, sparse=True)
     finished = {r["task"] for r in rows}
-    progress(f"Frozen study {batch} · {len(rows)} complete · resume with --repair --resume {batch}")
+    progress(f"Frozen study {batch} · {len(rows)} complete · resume with --{suite} --resume {batch}")
     if len(rows) < len(cases):
         if not codex.executable():
             raise Invalid("Install Codex CLI before starting the study.")
@@ -157,9 +168,9 @@ def benchmark(progress, resume=None):
                     "cancel": cancel,
                 }
                 try:
-                    result = repair.run(
+                    result = policy.run(
                         task,
-                        "compare-repair",
+                        f"compare-{suite}",
                         options,
                         engine,
                         public,
