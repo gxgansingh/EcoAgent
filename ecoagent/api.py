@@ -188,37 +188,45 @@ def create_app(port=4321, runtime_factory=Runtime, history_factory=History, regi
         if name == "history.csv":
             return Response(csv_text(lab.history.rows(), False), media_type="text/csv")
         if name == "codex":
-            from .study import published
+            from .study import published, regression_report
 
             data = await asyncio.to_thread(usage_report)
             studies = data["routing"]["studies"]
-            for coding, repair in ((True, True), (True, False), (False, False)):
+            for coding, repair, refine in (
+                (True, True, True),
+                (True, True, False),
+                (True, False, False),
+                (False, False, False),
+            ):
                 if not any(
                     "previous" in item
                     and bool(item.get("coding")) == coding
                     and bool(item.get("repair")) == repair
+                    and bool(item.get("refine")) == refine
                     and not item.get("pilot")
                     and item["summary"]["runs"] == item["size"]
                     for item in studies
                 ):
-                    archive = await asyncio.to_thread(published, coding, repair)
+                    archive = await asyncio.to_thread(published, coding, repair, refine)
                     if archive:
                         studies.append(archive)
+            if any(item.get("refine") for item in studies):
+                data["routing"]["regressions"] = await asyncio.to_thread(regression_report)
             return data
         if name == "codex.csv":
             return Response(await asyncio.to_thread(usage_csv), media_type="text/csv")
         if name == "codex-routes.csv":
             from .hybrid import routes_csv
-            from .study import CODING, PUBLISHED, REPAIR, export_study
+            from .study import CODING, PUBLISHED, REFINE, REPAIR, export_study
 
-            if batch in ("published", "published-coding", "published-repair"):
-                path = (
-                    REPAIR
-                    if batch == "published-repair"
-                    else CODING
-                    if batch == "published-coding"
-                    else PUBLISHED
-                )
+            archives = {
+                "published": PUBLISHED,
+                "published-coding": CODING,
+                "published-repair": REPAIR,
+                "published-refine": REFINE,
+            }
+            if batch in archives:
+                path = archives[batch]
                 if not path.is_file() or path.is_symlink() or path.resolve() != path:
                     return error("Study unavailable", 404)
                 return FileResponse(path, media_type="text/csv")
