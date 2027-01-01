@@ -12,6 +12,62 @@ from .settings import ROOT, Invalid
 PUBLISHED = ROOT / "docs" / "CODEX-VERIFIED.csv"
 CODING = ROOT / "docs" / "CODEX-CODING.csv"
 REPAIR = ROOT / "docs" / "CODEX-REPAIR.csv"
+REFINE = ROOT / "docs" / "CODEX-REFINE.csv"
+REGRESSIONS = ROOT / "docs" / "CODEX-REFINE-REGRESSIONS.csv"
+
+
+def regression_report():
+    """Keep the local replay distinct from unseen scores, histories and call totals."""
+    try:
+        if any(p.is_symlink() or p.stat().st_size > 1024 * 1024 for p in (REGRESSIONS, REPAIR)):
+            return []
+        with REPAIR.open(encoding="utf-8-sig", newline="") as fp:
+            misses = [
+                (int(r["task"]), r["name"]) for r in csv.DictReader(fp) if r["phase8_correct"] == "0"
+            ]
+        with REGRESSIONS.open(encoding="utf-8-sig", newline="") as fp:
+            rows = [
+                {
+                    "task": int(r["task"]),
+                    "name": r["name"],
+                    "model": r["local_answer"],
+                    "checks": int(r["routing_cases"]),
+                    "hidden": int(r["reserved_cases"]),
+                    "correct": int(r["phase9_correct"]),
+                    "calls": int(r["provider_calls"]),
+                }
+                for r in csv.DictReader(fp)
+            ]
+        if [(r["task"], r["name"]) for r in rows] != misses:
+            return []
+        return rows
+    except (OSError, KeyError, TypeError, ValueError, csv.Error):
+        return []
+
+
+def _consistent_counts(record):
+    for prefix in ("baseline_", "phase8_", "phase9_"):
+        prompt, cached, output, total = (
+            int(record[prefix + name]) for name in ("input", "cached_input", "output", "total")
+        )
+        if (
+            not 0 <= cached <= prompt
+            or output < 0
+            or total != prompt + output
+            or record[prefix + "correct"] not in ("0", "1")
+        ):
+            return False
+        if prefix == "baseline_":
+            if not total:
+                return False
+        elif (
+            bool(total) != (record[prefix + "final"] == "codex")
+            or int(record[prefix + "saved"]) != int(record["baseline_total"]) - total
+        ):
+            return False
+    return int(record["phase9_saved_vs_phase8"]) == int(record["phase8_total"]) - int(
+        record["phase9_total"]
+    )
 
 
 def export_study(batch):
@@ -22,19 +78,20 @@ def export_study(batch):
         db.execute("BEGIN")
         records = db.execute(
             ROUTE_QUERY
-            + " WHERE r.batch=? AND r.policy IN ('compare-verified','compare-coding','compare-repair') ORDER BY r.task",
+            + " WHERE r.batch=? AND r.policy IN ('compare-verified','compare-coding','compare-repair','compare-refine') ORDER BY r.task",
             (batch,),
         ).fetchall()
         if not records:
             raise Invalid("No verified or coding study found for that batch.")
-        repair = records[0]["policy"] == "compare-repair"
+        refine = records[0]["policy"] == "compare-refine"
+        repair = refine or records[0]["policy"] == "compare-repair"
         coding = repair or records[0]["policy"] == "compare-coding"
         prior, current = ("phase6", "phase7") if coding else ("phase5", "phase6")
-        if repair:
+        if refine:
+            prior, current = "phase8", "phase9"
+        elif repair:
             prior, current = "phase7", "phase8"
-        cases = (
-            coding_labels(True) if repair else coding_labels() if coding else adaptive.cases("verified")
-        )
+        cases = coding_labels(repair, refine=refine) if coding else adaptive.cases("verified")
         recorded = set()
         for record in records:
             r = _decode(record)
@@ -61,7 +118,9 @@ def export_study(batch):
                     # Both policies may share the same fallback, never the control.
                     ids = {r["baseline_id"]}
                     if not r["baseline_id"] or (
-                        r["provider_id"] and r["provider_id"] != old["provider_id"]
+                        r["provider_id"]
+                        and (old["provider_id"] or not refine)
+                        and r["provider_id"] != old["provider_id"]
                     ):
                         raise Invalid("Inconsistent repair provider references.")
                     for plan in (old, r):
@@ -73,8 +132,8 @@ def export_study(batch):
                     if ids & recorded:
                         raise Invalid("Reused provider ID across tasks.")
                     recorded.update(ids)
-                    data["phase8_attempt_metrics"] = json.dumps(r["attempts"], separators=(",", ":"))
-                    data["phase8_saved_vs_phase7"] = old["provider_tokens"] - r["provider_tokens"]
+                    data[current + "_attempt_metrics"] = json.dumps(r["attempts"], separators=(",", ":"))
+                    data[current + "_saved_vs_" + prior] = old["provider_tokens"] - r["provider_tokens"]
                 elif (
                     r["previous"]["provider_id"] != r["baseline_id"]
                     or r["provider_id"] == r["baseline_id"]
@@ -137,20 +196,23 @@ def _read_policy(record, prefix):
     }
 
 
-def published(coding=False, repair=False):
+def published(coding=False, repair=False, refine=False):
     """Serve the checked-in CSV read-only, separate from usage totals and learned outcomes."""
     try:
+        repair = repair or refine
         coding = coding or repair
-        path = REPAIR if repair else CODING if coding else PUBLISHED
+        path = REFINE if refine else REPAIR if repair else CODING if coding else PUBLISHED
         prior, current = ("phase6_", "phase7_") if coding else ("phase5_", "phase6_")
-        if repair:
+        if refine:
+            prior, current = "phase8_", "phase9_"
+        elif repair:
             prior, current = "phase7_", "phase8_"
         if not path.is_file() or path.is_symlink() or path.stat().st_size > 1024 * 1024:
             return None
         rows = []
         with path.open(encoding="utf-8-sig", newline="") as fp:
             for i, record in enumerate(csv.DictReader(fp), 1):
-                if int(record["task"]) != i:
+                if int(record["task"]) != i or (refine and not _consistent_counts(record)):
                     return None
                 rows.append(
                     {
@@ -166,16 +228,34 @@ def published(coding=False, repair=False):
                     }
                 )
                 if coding:
-                    rows[-1]["policy"] = "compare-repair" if repair else "compare-coding"
+                    rows[-1]["policy"] = (
+                        "compare-refine" if refine else "compare-repair" if repair else "compare-coding"
+                    )
                     rows[-1]["duration_ms"] = int(record["route_ms"])
                     if repair:
-                        attempts = json.loads(record["phase8_attempt_metrics"])
-                        if [a["model"] for a in attempts] != record["phase8_attempts"].split():
+                        attempts = json.loads(record[current + "attempt_metrics"])
+                        if [a["model"] for a in attempts] != record[current + "attempts"].split():
                             return None
                         for field in ("input", "output"):
-                            if sum(a[field] for a in attempts) != int(record["phase8_local_" + field]):
+                            if sum(a[field] for a in attempts) != int(
+                                record[current + "local_" + field]
+                            ):
                                 return None
                         rows[-1]["attempts"] = attempts
+                        if refine:
+                            previous = rows[-1]["previous"]
+                            shared = [a for a in attempts if not a.get("refine")]
+                            if [a["model"] for a in shared] != [
+                                a["model"] for a in previous["attempts"]
+                            ]:
+                                return None
+                            for a, old in zip(shared, previous["attempts"]):
+                                old.update(a | {"issue": old["issue"]})
+                            if any(
+                                sum(a[k] for a in shared) != previous["local_" + k]
+                                for k in ("input", "output")
+                            ):
+                                return None
                     else:
                         for attempt in rows[-1]["attempts"]:
                             for field in ("input", "output", "ms"):
@@ -185,13 +265,22 @@ def published(coding=False, repair=False):
                         hidden=int(record["hidden"]),
                         revision=record["revision"],
                     )
-        cases = (
-            coding_labels(True) if repair else coding_labels() if coding else adaptive.cases("verified")
-        )
-        if not rows or len(rows) != len(cases):
+        cases = coding_labels(repair, refine=refine) if coding else adaptive.cases("verified")
+        if (
+            not rows
+            or len(rows) != len(cases)
+            or (refine and any(r["label"] != c[0] for r, c in zip(rows, cases)))
+        ):
             return None
         return {
-            "id": "published-repair" if repair else "published-coding" if coding else "published",
+            "id": "published-refine"
+            if refine
+            else "published-repair"
+            if repair
+            else "published-coding"
+            if coding
+            else "published",
+            "refine": refine,
             "repair": repair,
             "coding": coding,
             "published": True,
