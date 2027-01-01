@@ -42,7 +42,13 @@ def check(browser, url):
         return page.request.get(url + "/api/state").json()
 
     def post(name, data):
-        return page.request.post(url + "/api/" + name, data=data)
+        endpoint = url + "/api/" + name
+        response = page.request.post(endpoint, data=data)
+        # The combined CLI and lab checks can span more than one local request window.
+        if response.status == 429 and "Rate limit reached" in response.text():
+            time.sleep(61)
+            response = page.request.post(endpoint, data=data)
+        return response
 
     def run(data):
         r = post("run", data)
@@ -206,6 +212,22 @@ def check(browser, url):
         page.wait_for_selector("#routingStats:has-text('5/5')")
         assert calls.call_count == 11
         assert "queue" in calls.call_args.args[1]
+        assert "Rejected draft" not in calls.call_args.args[1]
+        page.wait_for_selector("#codexRun:enabled")
+        page.select_option("#routeMode", "refine")
+        page.click("#pythonExample")
+        assert "samples" in page.input_value("#codingChecks")
+        page.click("#codexRun")
+        page.wait_for_selector("#codexResult:has-text('samples')")
+        assert "Routed Correct" in page.inner_text("#codexResult")
+        assert calls.call_count == 11
+        page.wait_for_selector("#codexRun:enabled")
+        page.select_option("#routeMode", "compare-refine")
+        page.click("#codexRun")
+        page.wait_for_selector("#routingStats:has-text('6/6')")
+        assert calls.call_count == 12
+        assert "samples" in calls.call_args.args[1]
+        assert "-8" not in calls.call_args.args[1]
         assert "Rejected draft" not in calls.call_args.args[1]
         responsive()
         page.click(".cli-options label:first-child")
