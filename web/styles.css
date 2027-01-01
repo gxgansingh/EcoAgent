@@ -1613,6 +1613,11 @@ progress {
 .route-static { background: #2475af; }
 .verified-counts { margin: 0 0 6px; }
 .cli-fixed { background: #7662b0; }
+#routeGroupStats h3 {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
 .policy-scores {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
