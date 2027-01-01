@@ -1,0 +1,5 @@
+task,name,routing_cases,reserved_cases,phase8_correct,phase9_correct,local_answer,drafts,revisions,local_input,local_output,provider_calls
+40,Region allowlist,6,6,0,1,large,2,0,212,60,0
+52,Peak magnitude,6,6,0,1,large,4,2,485,74,0
+57,Ordering check,6,6,0,1,large,4,2,532,131,0
+117,Running shop volume,6,6,0,1,large,4,3,713,114,0
